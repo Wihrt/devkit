@@ -146,6 +146,7 @@ def test_PUB002_published_chart_deploys_same_version_image(tmp_path, registry, c
         for c in d["spec"]["template"]["spec"]["containers"]
     ]
     assert images == [f"{repository}:{VERSION}"]
+    assert run(project, "git", "status", "--porcelain").stdout == ""
 
 
 def test_review_registry_defaults_lowercase(tmp_path):
@@ -158,11 +159,14 @@ def test_review_registry_defaults_lowercase(tmp_path):
     assert chart.stdout.strip() == "oci://ghcr.io/wihrt/charts"
 
 
-def test_review_chart_only_publishes_without_image(tmp_path, registry):
+def test_review_chart_only_publishes_without_image(tmp_path, registry, monkeypatch):
+    monkeypatch.delenv("IMAGE_REPOSITORY", raising=False)
     host, _ = registry
     project = render(
         tmp_path, ci="github", github_owner="acme", stack="none", chart=True
     )
+    default = run(project, "mise", "exec", "--", "printenv", "IMAGE_REPOSITORY")
+    assert default.returncode != 0, default.stdout
     env = {
         "HELM_REGISTRY": f"oci://{host}/charts",
         "VERSION": VERSION,
