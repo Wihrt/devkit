@@ -188,6 +188,7 @@ else
 fi
 # shellcheck disable=SC2086
 helm-mutation-test charts/{{ project_name }} $since --report console,json --report-dir .tdd/mutation-helm-{{ project_name }}
+jq -c .tally "$report"
 jq -e --argjson least "$least" '.tally.survived == 0 and .tally.noCoverage == 0 and .tally.killed + .tally.survived + .tally.noCoverage >= $least' "$report"
 '''
 {%- endif %}

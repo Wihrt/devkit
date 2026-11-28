@@ -34,7 +34,7 @@ tests:
           value:
             app.kubernetes.io/name: demo
             app.kubernetes.io/instance: demo
-            helm.sh/chart: demo-0.1.0
+            helm.sh/chart: {{ project_name }}-0.1.0
             app.kubernetes.io/version: "0.1.0"
             app.kubernetes.io/managed-by: Helm
 
@@ -45,7 +45,7 @@ tests:
           value:
             app.kubernetes.io/name: demo
             app.kubernetes.io/instance: demo
-            helm.sh/chart: demo-0.1.0
+            helm.sh/chart: {{ project_name }}-0.1.0
             app.kubernetes.io/version: "0.1.0"
             app.kubernetes.io/managed-by: Helm
 
@@ -103,6 +103,8 @@ tests:
           value:
             runAsNonRoot: true
             runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
             seccompProfile:
               type: RuntimeDefault
 
