@@ -9,6 +9,8 @@ Exposed as plain functions, imported by the tests:
   the project directory.
 - ``run(project, *cmd, env=None, check=False) -> CompletedProcess``: runs a
   command inside the project with captured text output.
+- ``commit_all(project, message)``: stages everything and commits, retrying once
+  when a hook rewrote files.
 - ``harness(*args) -> CompletedProcess``: runs the DevKit ``harness`` binary
   (a mise tool of this repository) from the repository root.
 - ``junit_cases(report, case_id) -> list[tuple[str, bool]]``: the testcases of a
@@ -95,6 +97,24 @@ def render(tmp_path: Path, **answers: object) -> Path:
         run(project, "git", "add", "-A", check=True)
         run(project, *commit, check=True)
     return project
+
+
+def commit_all(project: Path, message: str) -> None:
+    """Stage everything and commit; retry once when a hook rewrote files."""
+    commit = [
+        "git",
+        "-c",
+        "user.name=devkit",
+        "-c",
+        "user.email=devkit@example.com",
+        "commit",
+        "-m",
+        message,
+    ]
+    run(project, "git", "add", "-A", check=True)
+    if run(project, *commit).returncode != 0:
+        run(project, "git", "add", "-A", check=True)
+        run(project, *commit, check=True)
 
 
 def harness(*args: str) -> subprocess.CompletedProcess[str]:
