@@ -103,14 +103,12 @@ python_package:
   default: "{{ project_name | replace('-', '_') }}"
   when: "{{ scaffold and stack == 'python' }}"
 
+# Not asked: the final image is distroless python3-debian13, whose interpreter is 3.13.
+# One value drives .python-version, requires-python and the builder image of the Dockerfile.
 python_version:
   type: str
-  help: Python version (written to .python-version, uv installs it; the Dockerfile base is pinned for each)
-  default: "3.14"
-  choices:
-    - "3.14"
-    - "3.13"
-  when: "{{ stack == 'python' }}"
+  default: "3.13"
+  when: false
 
 go_module:
   type: str
