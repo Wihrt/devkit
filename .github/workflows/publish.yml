@@ -1,0 +1,114 @@
+# devkit · publish — reusable workflow. GitHub only orchestrates: the steps run
+# `mise run <task>`, exactly what you run locally with the same variables.
+#
+# Runs on a push to the default branch (image tagged sha-<8 first characters of the
+# commit>) and on a tag X.Y.Z (image and chart tagged X.Y.Z). Call it after `check`:
+#
+#   jobs:
+#     publish:
+#       needs: check
+#       uses: Wihrt/devkit/.github/workflows/publish.yml@<version>
+#       with: { image: true, chart: true }
+#       permissions: { contents: read, packages: write }
+name: devkit-publish
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: The project builds and publishes a container image (publish:image)
+        type: boolean
+        default: false
+      chart:
+        description: The project publishes its Helm chart on a tag (publish:helm)
+        type: boolean
+        default: false
+      image_repository:
+        description: Image repository, without tag. Empty means the IMAGE_REPOSITORY default of the project's mise.toml.
+        type: string
+        default: ""
+      chart_registry:
+        description: OCI registry of the chart (oci://host/path). Empty means the HELM_REGISTRY default of the project's mise.toml.
+        type: string
+        default: ""
+      working-directory:
+        description: Directory holding the project's mise.toml
+        type: string
+        default: "."
+    secrets:
+      git-token:
+        description: Token able to read private repositories read by mise git includes (devkit fork, private task repos)
+        required: false
+      registry-username:
+        description: Login for another registry than the one of this repository. Default, the actor.
+        required: false
+      registry-password:
+        description: Password or token for another registry. Default, the workflow's github.token.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    # a branch other than the default one, and a pull request, publish nothing
+    if: github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    env:
+      REGISTRY_USERNAME: ${{ secrets.registry-username || github.actor }}
+      REGISTRY_PASSWORD: ${{ secrets.registry-password || github.token }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # mise clones its git:: includes itself; github.token only reads this repository.
+      - name: Credentials for private mise git includes
+        env:
+          GIT_TOKEN: ${{ secrets.git-token }}
+        run: '[ -z "$GIT_TOKEN" ] || git config --global url."https://x-access-token:${GIT_TOKEN}@github.com/".insteadOf "https://github.com/"'
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.11.10
+          working_directory: ${{ inputs.working-directory }}
+          # authenticated downloads of the tools: no GitHub rate limit
+          github_token: ${{ github.token }}
+      # The only decision: a tag is the version, otherwise sha- and 8 characters of the commit
+      # (the same length as GitLab's CI_COMMIT_SHORT_SHA). Expressions have no substring.
+      - name: Version of the tag
+        if: github.ref_type == 'tag'
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: echo "VERSION=$REF_NAME" >> "$GITHUB_ENV"
+      - name: Version of the commit
+        if: github.ref_type != 'tag'
+        run: echo "VERSION=sha-${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+      - name: Another image repository
+        if: inputs.image_repository != ''
+        env:
+          IMAGE_REPOSITORY: ${{ inputs.image_repository }}
+        run: echo "IMAGE_REPOSITORY=$IMAGE_REPOSITORY" >> "$GITHUB_ENV"
+      - name: Another chart registry
+        if: inputs.chart_registry != ''
+        env:
+          HELM_REGISTRY: ${{ inputs.chart_registry }}
+        run: echo "HELM_REGISTRY=$HELM_REGISTRY" >> "$GITHUB_ENV"
+      - name: Build the image
+        if: inputs.image
+        run: mise run build:image
+      - name: Scan the image
+        if: inputs.image
+        run: mise run scan:image
+      - name: Publish the image
+        if: inputs.image
+        run: mise run publish:image
+      - name: Publish the chart
+        if: inputs.chart && github.ref_type == 'tag'
+        run: mise run publish:helm

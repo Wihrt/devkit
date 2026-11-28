@@ -6,7 +6,7 @@
 # mise clones its git:: includes with this job's CI_JOB_TOKEN (or DEVKIT_GIT_TOKEN):
 # a private devkit mirror must authorize this project under Settings > CI/CD >
 # Job token permissions.
-stages: [test]
+stages: [test{% if stack != 'none' or chart %}, publish{% endif %}]
 
 workflow:
   rules:
@@ -18,3 +18,17 @@ workflow:
 
 include:
   - component: {{ gitlab_component_path }}/check@{{ devkit_ref }}
+{%- if stack != 'none' or chart %}
+  # A push to the default branch publishes the image as sha-<CI_COMMIT_SHORT_SHA>
+  # (8 characters); a tag X.Y.Z publishes the image and the chart as X.Y.Z.
+  - component: {{ gitlab_component_path }}/publish@{{ devkit_ref }}
+    inputs:
+      publish_image: {{ 'true' if stack != 'none' else 'false' }}
+      chart: {{ 'true' if chart else 'false' }}
+{%- if stack != 'none' and image_registry != '$CI_REGISTRY_IMAGE' %}
+      image_repository: {{ image_registry }}
+{%- endif %}
+{%- if chart and chart_registry != 'oci://$CI_REGISTRY_IMAGE/charts' %}
+      chart_registry: {{ chart_registry }}
+{%- endif %}
+{%- endif %}

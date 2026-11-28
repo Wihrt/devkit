@@ -4,3 +4,4 @@
 
 [tools]
 hadolint = "2.15.1"
+trivy = "0.76.2"

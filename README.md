@@ -24,7 +24,7 @@ The rule that holds it together: **a CI job never contains logic, it runs
 versions, and switching between GitLab and GitHub changes nothing but the
 orchestration.
 
-Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`. CI has one entry point: `mise run check`.
+Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`. CI has two entry points: `mise run check` and, once it passed, `publish` (image and chart).
 
 ## Start a project
 
@@ -126,6 +126,8 @@ includes = ["git::https://github.com/Wihrt/devkit.git//mise/go/tasks.toml?ref=X.
 stages: [test]
 include:
   - component: gitlab.com/wihrt/devkit/check@X.Y.Z   # mise run check + cog check on merge requests
+  - component: gitlab.com/wihrt/devkit/publish@X.Y.Z   # after check: image (branch, tag) and chart (tag)
+    inputs: { publish_image: true, chart: true }       # stages: [test, publish]
   - component: gitlab.com/wihrt/devkit/mise@X.Y.Z   # any task, as one job
     inputs: { job_prefix: e2e, task: "test:e2e", stage: test }
 ```
@@ -145,6 +147,11 @@ GitHub rate limits when mise downloads tools. The `.mise/` directory is cached.
 jobs:
   check:
     uses: Wihrt/devkit/.github/workflows/check.yml@X.Y.Z   # mise run check + cog check on pull requests
+  publish:
+    needs: check
+    uses: Wihrt/devkit/.github/workflows/publish.yml@X.Y.Z   # image on the default branch and tags, chart on tags
+    permissions: { contents: read, packages: write }
+    with: { image: true, chart: true }
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -152,6 +159,29 @@ jobs:
       - uses: Wihrt/devkit@X.Y.Z      # composite action: any task
         with: { task: "test:e2e" }
 ```
+
+**Publication**
+
+`publish` only runs `mise run` tasks. The version is the only decision: a push to the default branch
+publishes the image as `sha-<8 first characters of the commit>` (8 because GitLab's
+`CI_COMMIT_SHORT_SHA` is 8 characters), a tag `X.Y.Z` (plain semver, no `v`) publishes the image and
+the chart as `X.Y.Z`. Steps: `build:image`, `scan:image` (trivy, HIGH and CRITICAL with a fix),
+`publish:image`, then `publish:helm` on a tag. Variables the tasks read:
+
+| Variable | Meaning |
+|---|---|
+| `IMAGE_REPOSITORY`, `VERSION` | image repository (no tag) and tag; required by the image tasks |
+| `HELM_REGISTRY` | `oci://host/path` the chart is pushed to |
+| `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | login, skipped when either is unset; the passwords go through `--password-stdin` |
+| `HELM_PLAIN_HTTP` | `true`: `--plain-http` on helm login and push (a local registry) |
+
+When `IMAGE_REPOSITORY` is set, `build:helm` packages a copy of the chart whose default
+`image.repository` is that value (the sources stay untouched), so the chart published at `X.Y.Z`
+deploys `<IMAGE_REPOSITORY>:X.Y.Z` with no value set, on any forge. Unset (a chart-only project), the
+chart is packaged as it is. Inputs: `image`/`chart` (GitLab: `publish_image`/`chart`), `image_repository`, `chart_registry`
+(empty: the project's `mise.toml` defaults). Credentials default to the forge's own (GitHub `github.actor`
+and `github.token`, `packages: write`; GitLab `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD`); for another registry set the
+`REGISTRY_USERNAME` and `REGISTRY_PASSWORD` secrets (GitLab: masked variables).
 
 **Renovate**
 

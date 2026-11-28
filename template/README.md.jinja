@@ -29,4 +29,27 @@ The python brick expects the standard layout: `tests/unit` and `tests/architectu
 `tests/container` (the boundary tests, `test:container`). An existing project either adopts that layout or
 overrides `test:py` in its own `mise.toml`.
 {% endif %}
+{%- if stack != 'none' or chart %}
+
+## Publication
+
+After `check` succeeds, CI publishes:
+{% if stack != 'none' %}
+- on a push to the default branch, the image as `{{ image_registry }}:sha-<8 first characters of the commit>`;
+- on a tag `X.Y.Z` (plain semver, no `v`), the image as `{{ image_registry }}:X.Y.Z`{% if chart %} and the chart as `{{ chart_registry }}/{{ project_name }}:X.Y.Z`, whose default image is that same image{% endif %}.
+{%- else %}
+- on a tag `X.Y.Z` (plain semver, no `v`), the chart as `{{ chart_registry }}/{{ project_name }}:X.Y.Z`.
+{%- endif %}
+{% if stack != 'none' %}
+The image is scanned (`mise run scan:image`, trivy) before it is pushed: a fixable HIGH or CRITICAL vulnerability stops the publication.
+{% endif %}
+{%- if ci == 'github' %}
+The login is the repository's own (`github.actor`, `github.token`), so the package must allow this repository's
+Actions to write: Package settings, Manage Actions access, role Write. For another registry, set the secrets
+`REGISTRY_USERNAME` and `REGISTRY_PASSWORD` and the registry above.
+{%- else %}
+The login is the project's own (`CI_REGISTRY_USER`, `CI_REGISTRY_PASSWORD`). For another registry, set the masked
+CI/CD variables `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` and the registry above.
+{%- endif %}
+{% endif %}
 Update the tooling with `copier update`.

@@ -6,6 +6,9 @@
 #   KUBERNETES_VERSION               kubeconform target, default "master"
 #   HELM_PLUGINS, HELM_UNITTEST_VERSION  where the helm-unittest plugin lives and its version
 #   VERSION                          chart version and appVersion when packaging (build:helm)
+#   IMAGE_REPOSITORY                 when set, the packaged chart's default image.repository (the
+#                                    sources are never modified); unset, the chart is packaged as is
+#   HELM_PLAIN_HTTP                  "true": --plain-http on helm login and push (local registry)
 #   HELM_REGISTRY                    oci://host/path to push to (publish:helm)
 #   REGISTRY_USERNAME/PASSWORD       registry login, skipped when unset
 
@@ -81,14 +84,23 @@ description = "Generate each chart README from values.yaml comments (helm-docs)"
 run = "helm-docs --chart-search-root \"$CHARTS_DIR\""
 
 ["build:helm"]
-description = "Package every chart into $HELM_DIST_DIR"
+description = "Package every chart into $HELM_DIST_DIR, pointing it at $IMAGE_REPOSITORY when set"
 depends = ["deps:helm"]
 shell = "bash -c"
 run = '''
 set -euo pipefail
 mkdir -p "$HELM_DIST_DIR"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 for chart in "$CHARTS_DIR"/*/Chart.yaml; do
-  helm package "$(dirname "$chart")" -d "$HELM_DIST_DIR" \
+  src=$(dirname "$chart")
+  if [ -n "${IMAGE_REPOSITORY:-}" ]; then
+    # package a copy: the tracked values.yaml stays untouched
+    cp -R "$src" "$work/"
+    src="$work/$(basename "$src")"
+    yq -i '.image.repository = strenv(IMAGE_REPOSITORY)' "$src/values.yaml"
+  fi
+  helm package "$src" -d "$HELM_DIST_DIR" \
     ${VERSION:+--version "$VERSION" --app-version "$VERSION"}
 done
 '''
@@ -100,12 +112,14 @@ shell = "bash -c"
 run = '''
 set -euo pipefail
 : "${HELM_REGISTRY:?set HELM_REGISTRY to oci://<host>/<path>}"
+plain=()
+[ "${HELM_PLAIN_HTTP:-}" != true ] || plain=(--plain-http)
 if [ -n "${REGISTRY_USERNAME:-}" ] && [ -n "${REGISTRY_PASSWORD:-}" ]; then
   host=${HELM_REGISTRY#oci://}; host=${host%%/*}
   printf '%s' "$REGISTRY_PASSWORD" \
-    | helm registry login "$host" --username "$REGISTRY_USERNAME" --password-stdin
+    | helm registry login "$host" --username "$REGISTRY_USERNAME" --password-stdin ${plain[@]+"${plain[@]}"}
 fi
 for pkg in "$HELM_DIST_DIR"/*.tgz; do
-  helm push "$pkg" "$HELM_REGISTRY"
+  helm push "$pkg" "$HELM_REGISTRY" ${plain[@]+"${plain[@]}"}
 done
 '''
