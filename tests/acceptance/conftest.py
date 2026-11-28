@@ -72,7 +72,7 @@ def render(tmp_path: Path, **answers: object) -> Path:
     answers.setdefault("project_name", "demo")
     answers.setdefault("devkit_local_path", str(ROOT))
     project = tmp_path / "project"
-    cmd = ["copier", "copy", "--trust", "--defaults", "--quiet"]
+    cmd = ["copier", "copy", "--trust", "--defaults", "--quiet", "--vcs-ref", "HEAD"]
     for key, value in answers.items():
         cmd += ["--data", f"{key}={_answer(value)}"]
     cmd += [str(ROOT), str(project)]

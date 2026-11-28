@@ -39,6 +39,8 @@ spec:
     # renovate: datasource=docker depName=docker
     - docker:29.10.1-dind
   variables:
+    # CI refuses a stale uv.lock instead of silently re-resolving it
+    UV_LOCKED: "1"
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
     # the whole history: gitleaks scans it, mutation and cog compare with the target branch

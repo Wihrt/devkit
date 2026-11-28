@@ -22,7 +22,7 @@ gotestsum --junitfile .tdd/junit.xml -- -count=1 ${GO_TEST_FLAGS:-} ./...
 '''
 
 # The verdict is the jq on the gremlins report (no survivor, no mutant without a test), never its exit code.
-# Without MUTATION_BASE in the repository (a fresh project has no origin), everything is mutated.
+# Without MUTATION_BASE in the repository (a fresh project has no origin), everything is mutated, and at least one mutant is required.
 ["mutation:go"]
 description = "Mutate the Go files changed since MUTATION_BASE, or everything with MUTATION_FULL=1 or without a base; the verdict is the jq on the report"
 run = '''
@@ -33,8 +33,10 @@ mkdir -p .tdd
 if [ "${MUTATION_FULL:-}" != 1 ] && git rev-parse --verify --quiet "$MUTATION_BASE" >/dev/null; then
   [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- '*.go')" ] || exit 0
   gremlins unleash -E '^\.helm/' --diff "$MUTATION_BASE" -o .tdd/mutation-go.json
+  least=0
 else
   gremlins unleash -E '^\.helm/' -o .tdd/mutation-go.json
+  least=1  # everything is mutated: a run without a mutant proves nothing
 fi
-jq -e '.mutants_lived == 0 and .mutants_not_covered == 0' .tdd/mutation-go.json
+jq -e --argjson least "$least" '.mutants_lived == 0 and .mutants_not_covered == 0 and (.mutants_killed + .mutants_lived + .mutants_not_covered) >= $least' .tdd/mutation-go.json
 '''
