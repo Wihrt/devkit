@@ -155,7 +155,7 @@ Entrées de `publish` : `publish_image`, `publish_chart`, `image_repository`, `c
 - GitLab : `CI_REGISTRY_USER` / `CI_REGISTRY_PASSWORD` ; le job `check` et les jobs `-image` de `publish` demandent un service Docker-in-Docker.
 - Autre registre : `REGISTRY_USERNAME` et `REGISTRY_PASSWORD` en secrets du projet, nommés dans le README généré.
 - GitOps : `GITOPS_TOKEN` en secret du projet (écriture sur le dépôt GitOps), seule chose à régler à la main.
-- La CI de DevKit elle-même passe à `mise run check`. Ses tests d'acceptation tournent sur les runners GitHub hébergés seulement (Docker et Compose fournis) ; rien n'est lancé sur un runner GitLab, miroir de DevKit compris : son `.gitlab-ci.yml` n'inclut que le composant générique `mise` (`lint`) et le job `release` du Catalogue. Le job `check` porte `UV_LOCKED=1`, dans le workflow GitHub comme dans le composant GitLab : un `uv.lock` périmé fait échouer le job au lieu d'être recalculé en silence.
+- La CI de DevKit elle-même passe à `mise run check`. Ses tests d'acceptation tournent sur les runners GitHub hébergés seulement (Docker et Compose fournis) ; la suite d'acceptation ne tourne sur aucun runner GitLab, miroir de DevKit compris : son `.gitlab-ci.yml` n'y lance que le lint (composant générique `mise`) et le job `release` du Catalogue. Le job `check` porte `UV_LOCKED=1`, dans le workflow GitHub comme dans le composant GitLab : un `uv.lock` périmé fait échouer le job au lieu d'être recalculé en silence.
 
 ### Compatibilité
 
