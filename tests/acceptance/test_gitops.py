@@ -327,12 +327,18 @@ def test_file_outside_repository_is_refused(project, gitops_repo, tmp_path, kind
     assert planted.read_text() == outside.read_text()
 
 
-def test_key_that_is_not_a_plain_path_is_refused(project, gitops_repo):
+@pytest.mark.parametrize(
+    "key",
+    [
+        '.app.image.tag | load("/etc/hostname")',
+        '.app.image.tag\n| load("/etc/hostname")',
+    ],
+    ids=["single_line", "multi_line"],
+)
+def test_key_that_is_not_a_plain_path_is_refused(project, gitops_repo, key):
     before = _file_on_main(gitops_repo)
-    done = _deploy(
-        project, gitops_repo, GITOPS_KEY='.app.image.tag | load("/etc/hostname")'
-    )
-    assert done.returncode != 0
+    done = _deploy(project, gitops_repo, GITOPS_KEY=key)
+    assert done.returncode != 0, done.stdout + done.stderr
     assert "GITOPS_KEY" in done.stdout + done.stderr
     assert _commit_count(gitops_repo) == 1
     assert _file_on_main(gitops_repo) == before
