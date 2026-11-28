@@ -2,9 +2,9 @@
 
 # COVERAGE is empty for the published image and `mise run dev`; only the boundary tests pass it,
 # through compose.cover.yaml, to measure the product.
-# The builder runs the interpreter the final image has (python {{ python_version }}); the uv image is the one
+# The builder runs the interpreter the final image has (python 3.13); the uv image is the one
 # of mise/python/mise.toml: keep the two versions equal.
-FROM python:{{ python_version }}-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /uvx /bin/
 ARG COVERAGE=""
 ENV UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
@@ -17,10 +17,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv pip install --no-deps --target /deps -r /tmp/requirements.txt
 
 # No shell, no package manager, no uv. The process writes nothing: the root filesystem is read-only.
-# /usr/local/lib/python{{ python_version }}/dist-packages is a site directory of this interpreter: the .pth hooks
+# /usr/local/lib/python3.13/dist-packages is a site directory of this interpreter: the .pth hooks
 # of the dependencies (coverage) run from it.
 FROM gcr.io/distroless/python3-debian13:nonroot@sha256:72de1dda9d4c52c370e2ef2d93c28e3e1a8193c92058b7dfa42bace38a83d114
-COPY --from=build /deps /usr/local/lib/python{{ python_version }}/dist-packages
+COPY --from=build /deps /usr/local/lib/python3.13/dist-packages
 WORKDIR /app
 COPY src ./src
 COPY .coveragerc ./.coveragerc
