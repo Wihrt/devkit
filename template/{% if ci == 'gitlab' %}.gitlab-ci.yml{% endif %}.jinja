@@ -24,7 +24,7 @@ include:
   - component: {{ gitlab_component_path }}/publish@{{ devkit_ref }}
     inputs:
       publish_image: {{ 'true' if stack != 'none' else 'false' }}
-      chart: {{ 'true' if chart else 'false' }}
+      publish_chart: {{ 'true' if chart else 'false' }}
 {%- if stack != 'none' and image_registry != '$CI_REGISTRY_IMAGE' %}
       image_repository: {{ image_registry }}
 {%- endif %}

@@ -5,6 +5,7 @@ name: ci
 on:
   push:
     branches: [main]
+    # Keep X.Y.Z: the publish workflow publishes for any tag it is called with.
     tags: ["[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
 
@@ -31,8 +32,8 @@ jobs:
       contents: read
       packages: write
     with:
-      image: {{ 'true' if stack != 'none' else 'false' }}
-      chart: {{ 'true' if chart else 'false' }}
+      publish_image: {{ 'true' if stack != 'none' else 'false' }}
+      publish_chart: {{ 'true' if chart else 'false' }}
 {%- if stack != 'none' and image_registry != 'ghcr.io/' ~ (github_owner | lower) ~ '/' ~ project_name %}
       image_repository: {{ image_registry }}
 {%- endif %}

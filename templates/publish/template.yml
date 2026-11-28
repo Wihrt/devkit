@@ -5,13 +5,15 @@
 #   stages: [test, publish]
 #   include:
 #     - component: gitlab.com/wihrt/devkit/publish@<version>
-#       inputs: { image: true, chart: true }
+#       inputs: { publish_image: true, publish_chart: true }
 #
 # On a push to the default branch the image is published as sha-<CI_COMMIT_SHORT_SHA>
 # (GitLab's short sha is 8 characters: the GitHub workflow uses 8 too). On a tag
 # X.Y.Z the image and the chart are published as X.Y.Z. Another registry: set the
 # masked CI/CD variables REGISTRY_USERNAME and REGISTRY_PASSWORD (a project variable
 # wins over the defaults below), and the inputs image_repository / chart_registry.
+# The jobs carry registry credentials: protect the *.*.* tags (Settings > Repository >
+# Protected tags) so only trusted users can start a tag pipeline.
 spec:
   description: Build, scan and publish the container image, and the Helm chart on a tag
   inputs:
@@ -35,7 +37,7 @@ spec:
       type: boolean
       default: false
       description: The project builds and publishes a container image
-    chart:
+    publish_chart:
       type: boolean
       default: false
       description: The project publishes its Helm chart on a tag
@@ -99,10 +101,9 @@ spec:
 "$[[ inputs.job_prefix ]]-chart":
   image: $[[ inputs.image ]]
   stage: $[[ inputs.stage ]]
-  # after the image of the same tag, when there is one: the chart deploys it
-  needs:
-    - job: "$[[ inputs.job_prefix ]]-image"
-      optional: true
+  # No `needs:`: it would bypass the stage order, and a chart-only project has no image job
+  # to anchor it, so the job could start with `check`. Both jobs wait for the whole test stage;
+  # the chart job may run next to the image job, which is harmless (the chart only names the tag).
   variables:
     MISE_DATA_DIR: $CI_PROJECT_DIR/.mise/data
     MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
@@ -116,10 +117,10 @@ spec:
   # project leaves IMAGE_REPOSITORY unset and the chart is packaged as it is.
   # UNVERIFIED: a comparison of two string literals in rules:if.
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/ && "$[[ inputs.chart ]]" == "true" && "$[[ inputs.publish_image ]]" == "true"'
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/ && "$[[ inputs.publish_chart ]]" == "true" && "$[[ inputs.publish_image ]]" == "true"'
       variables:
         IMAGE_REPOSITORY: $[[ inputs.image_repository ]]
-    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/ && "$[[ inputs.chart ]]" == "true"'
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/ && "$[[ inputs.publish_chart ]]" == "true"'
   cache:
     key:
       prefix: mise

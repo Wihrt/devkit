@@ -43,13 +43,18 @@ After `check` succeeds, CI publishes:
 {% if stack != 'none' %}
 The image is scanned (`mise run scan:image`, trivy) before it is pushed: a fixable HIGH or CRITICAL vulnerability stops the publication.
 {% endif %}
+{%- if stack != 'none' %}
+The image repository starts with the registry host: for Docker Hub write `docker.io/org/app`.
+{%- endif %}
 {%- if ci == 'github' %}
 The login is the repository's own (`github.actor`, `github.token`), so the package must allow this repository's
 Actions to write: Package settings, Manage Actions access, role Write. For another registry, set the secrets
 `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` and the registry above.
+Keep the tag filter of `ci.yml` at `X.Y.Z`: the publication workflow publishes for any tag it is called with.
 {%- else %}
 The login is the project's own (`CI_REGISTRY_USER`, `CI_REGISTRY_PASSWORD`). For another registry, set the masked
 CI/CD variables `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` and the registry above.
+Protect the `*.*.*` tags (Settings, Repository, Protected tags): the publication jobs carry the registry credentials.
 {%- endif %}
 {% endif %}
 {%- if gitops %}

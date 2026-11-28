@@ -128,7 +128,7 @@ stages: [test]
 include:
   - component: gitlab.com/wihrt/devkit/check@X.Y.Z   # mise run check + cog check on merge requests
   - component: gitlab.com/wihrt/devkit/publish@X.Y.Z   # after check: image (branch, tag) and chart (tag)
-    inputs: { publish_image: true, chart: true }       # stages: [test, publish]
+    inputs: { publish_image: true, publish_chart: true }       # stages: [test, publish]
   - component: gitlab.com/wihrt/devkit/gitops@X.Y.Z   # after publish, on a tag: mise run deploy:gitops (stage: deploy)
   - component: gitlab.com/wihrt/devkit/mise@X.Y.Z   # any task, as one job
     inputs: { job_prefix: e2e, task: "test:e2e", stage: test }
@@ -153,7 +153,7 @@ jobs:
     needs: check
     uses: Wihrt/devkit/.github/workflows/publish.yml@X.Y.Z   # image on the default branch and tags, chart on tags
     permissions: { contents: read, packages: write }
-    with: { image: true, chart: true }
+    with: { publish_image: true, publish_chart: true }
   gitops:
     needs: publish
     uses: Wihrt/devkit/.github/workflows/gitops.yml@X.Y.Z   # on a tag: mise run deploy:gitops
@@ -176,7 +176,7 @@ the chart as `X.Y.Z`. Steps: `build:image`, `scan:image` (trivy, HIGH and CRITIC
 
 | Variable | Meaning |
 |---|---|
-| `IMAGE_REPOSITORY`, `VERSION` | image repository (no tag) and tag; required by the image tasks |
+| `IMAGE_REPOSITORY`, `VERSION` | image repository (no tag) and tag; required by the image tasks. `IMAGE_REPOSITORY` starts with the registry host (Docker Hub: `docker.io/org/app`); `publish:image` refuses anything else |
 | `HELM_REGISTRY` | `oci://host/path` the chart is pushed to |
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | login, skipped when either is unset; the passwords go through `--password-stdin` |
 | `HELM_PLAIN_HTTP` | `true`: `--plain-http` on helm login and push (a local registry) |
@@ -184,10 +184,12 @@ the chart as `X.Y.Z`. Steps: `build:image`, `scan:image` (trivy, HIGH and CRITIC
 When `IMAGE_REPOSITORY` is set, `build:helm` packages a copy of the chart whose default
 `image.repository` is that value (the sources stay untouched), so the chart published at `X.Y.Z`
 deploys `<IMAGE_REPOSITORY>:X.Y.Z` with no value set, on any forge. Unset (a chart-only project), the
-chart is packaged as it is. Inputs: `image`/`chart` (GitLab: `publish_image`/`chart`), `image_repository`, `chart_registry`
+chart is packaged as it is. Inputs: `publish_image`, `publish_chart`, `image_repository`, `chart_registry`
 (empty: the project's `mise.toml` defaults). Credentials default to the forge's own (GitHub `github.actor`
 and `github.token`, `packages: write`; GitLab `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD`); for another registry set the
 `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` secrets (GitLab: masked variables).
+
+The reusable workflow publishes for any tag it is called with: the caller's tag filter must stay `X.Y.Z` (the rendered `ci.yml` does). On GitLab the jobs carry registry credentials: protect the `*.*.*` tags (Settings, Repository, Protected tags).
 
 **GitOps**
 

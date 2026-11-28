@@ -1,6 +1,7 @@
 #:schema https://mise.jdx.dev/schema/mise-task.json
 # devkit · image tasks. They read explicit variables, never $CI.
 # IMAGE_REPOSITORY: image repository, no tag. VERSION: the tag.
+# IMAGE_REPOSITORY starts with the registry host (for Docker Hub write docker.io/org/app).
 # REGISTRY_USERNAME / REGISTRY_PASSWORD: registry login for publish:image, skipped when unset.
 
 ["lint:docker"]
@@ -42,6 +43,11 @@ run = '''
 set -eu
 : "${IMAGE_REPOSITORY:?IMAGE_REPOSITORY is required: the image repository, without tag}"
 : "${VERSION:?VERSION is required: the image tag}"
+# IMAGE_REPOSITORY starts with the registry host (Docker Hub: docker.io/org/app).
+case "${IMAGE_REPOSITORY%%/*}" in
+  *.* | *:* | localhost) ;;
+  *) echo "IMAGE_REPOSITORY must start with the registry host (for Docker Hub: docker.io/org/app), got: $IMAGE_REPOSITORY" >&2; exit 1 ;;
+esac
 if [ -n "${REGISTRY_USERNAME:-}" ] && [ -n "${REGISTRY_PASSWORD:-}" ]; then
   printf '%s' "$REGISTRY_PASSWORD" \
     | docker login "${IMAGE_REPOSITORY%%/*}" --username "$REGISTRY_USERNAME" --password-stdin

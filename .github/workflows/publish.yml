@@ -8,18 +8,20 @@
 #     publish:
 #       needs: check
 #       uses: Wihrt/devkit/.github/workflows/publish.yml@<version>
-#       with: { image: true, chart: true }
+#       with: { publish_image: true, publish_chart: true }
+#
+# It publishes for any tag it is called with: the caller's tag filter must stay X.Y.Z.
 #       permissions: { contents: read, packages: write }
 name: devkit-publish
 
 on:
   workflow_call:
     inputs:
-      image:
+      publish_image:
         description: The project builds and publishes a container image (publish:image)
         type: boolean
         default: false
-      chart:
+      publish_chart:
         description: The project publishes its Helm chart on a tag (publish:helm)
         type: boolean
         default: false
@@ -61,8 +63,6 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     env:
-      REGISTRY_USERNAME: ${{ secrets.registry-username || github.actor }}
-      REGISTRY_PASSWORD: ${{ secrets.registry-password || github.token }}
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -101,14 +101,20 @@ jobs:
           HELM_REGISTRY: ${{ inputs.chart_registry }}
         run: echo "HELM_REGISTRY=$HELM_REGISTRY" >> "$GITHUB_ENV"
       - name: Build the image
-        if: inputs.image
+        if: inputs.publish_image
         run: mise run build:image
       - name: Scan the image
-        if: inputs.image
+        if: inputs.publish_image
         run: mise run scan:image
       - name: Publish the image
-        if: inputs.image
+        if: inputs.publish_image
+        env:
+          REGISTRY_USERNAME: ${{ secrets.registry-username || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.registry-password || github.token }}
         run: mise run publish:image
       - name: Publish the chart
-        if: inputs.chart && github.ref_type == 'tag'
+        if: inputs.publish_chart && github.ref_type == 'tag'
+        env:
+          REGISTRY_USERNAME: ${{ secrets.registry-username || github.actor }}
+          REGISTRY_PASSWORD: ${{ secrets.registry-password || github.token }}
         run: mise run publish:helm
