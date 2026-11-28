@@ -9,10 +9,16 @@ Exposed as plain functions, imported by the tests:
   the project directory.
 - ``run(project, *cmd, env=None, check=False) -> CompletedProcess``: runs a
   command inside the project with captured text output.
+- ``harness(*args) -> CompletedProcess``: runs the DevKit ``harness`` binary
+  (a mise tool of this repository) from the repository root.
+- ``junit_cases(report, case_id) -> list[tuple[str, bool]]``: the testcases of a
+  JUnit file whose name carries a criterion ID, with their verdict.
 """
 
 import os
+import re
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,3 +95,28 @@ def render(tmp_path: Path, **answers: object) -> Path:
         run(project, "git", "add", "-A", check=True)
         run(project, *commit, check=True)
     return project
+
+
+def harness(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``mise exec -- harness <args>`` from the DevKit root, output captured."""
+    return run(ROOT, "mise", "exec", "--", "harness", *args)
+
+
+def junit_cases(report: Path, case_id: str) -> list[tuple[str, bool]]:
+    """Return ``(name, passed)`` for each testcase of ``report`` named after ``case_id``.
+
+    ``case_id`` is a criterion ID without dash (``ARC001``). A testcase matches when
+    its name, ignoring subtests (the part after ``/``), starts with the ID, optionally
+    preceded by ``Test`` or ``test_``. ``passed`` is true when the testcase has no
+    ``failure``, ``error`` or ``skipped`` child.
+    """
+    pattern = re.compile(rf"^(Test|test_)?{re.escape(case_id)}(?!\d)")
+    cases = []
+    for case in ET.parse(report).getroot().iter("testcase"):
+        name = case.get("name", "")
+        if pattern.match(name.split("/")[0]):
+            bad = any(
+                case.find(tag) is not None for tag in ("failure", "error", "skipped")
+            )
+            cases.append((name, not bad))
+    return cases

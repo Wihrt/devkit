@@ -83,5 +83,5 @@ def test_GAB006_message_non_conventionnel_refuse(tmp_path):
 def test_scaffold_non_ne_genere_pas_de_code(tmp_path):
     project = render(tmp_path, stack="go", chart=True, scaffold=False)
     assert (project / "mise.toml").is_file()
-    for name in ("cmd", "src", "Dockerfile", "charts"):
+    for name in ("cmd", "src", "Dockerfile", "charts", "go.mod"):
         assert not (project / name).exists(), name
