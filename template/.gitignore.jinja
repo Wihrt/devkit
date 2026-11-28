@@ -1,9 +1,12 @@
+# Per-test reports written by the test tasks (for CI and humans).
+.tdd/
+# build output
+bin/
+dist/
 # mise
 mise.local.toml
 .mise/
-# build output
-dist/
-{%- if 'python' in stacks %}
+{%- if stack == 'python' %}
 # python
 .venv/
 __pycache__/
@@ -11,7 +14,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 {%- endif %}
-{%- if 'helm' in stacks %}
+{%- if chart %}
 # helm
 charts/*/charts/*.tgz
 {%- endif %}

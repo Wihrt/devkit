@@ -9,8 +9,8 @@ into a project, then keeps it up to date.
             ┌──────────── devkit (one tag: X.Y.Z) ────────────┐
             │ mise/<brick>/mise.toml   tools + env             │
             │ mise/<brick>/tasks.toml  lint:* test:* build:* … │
-            │ templates/<brick>/       GitLab CI components    │
-            │ .github/workflows/       GitHub reusable wfs     │
+            │ templates/check/         GitLab CI component     │
+            │ .github/workflows/       GitHub reusable wf      │
             │ renovate/                Renovate presets        │
             │ template/ + copier.yml   project template        │
             └──────────────────────────────────────────────────┘
@@ -24,20 +24,36 @@ The rule that holds it together: **a CI job never contains logic, it runs
 versions, and switching between GitLab and GitHub changes nothing but the
 orchestration.
 
-Bricks available today: `base` (always), `python`, `go`, `helm`.
+Bricks available today: `base` (always), `python`, `go`, `helm`. CI has one entry point: `mise run check`.
 
 ## Start a project
 
 ```sh
 mise use -g copier          # or: uv tool install copier
-copier copy gh:Wihrt/devkit my-project
-cd my-project && mise trust && mise install
+copier copy --trust gh:Wihrt/devkit my-project
+cd my-project
 mise run                    # pick a task
 ```
 
-Copier asks for the stacks (several for a monorepo), the CI orchestrator(s)
-and whether to generate a minimal skeleton. On an existing project, answer
-"no" to the skeleton: only the tooling files are written.
+`--trust` is needed: Copier then runs `git init` (skipped in an existing
+repository), `mise trust` and `mise install` in the new project, so mise must
+be installed on your machine. Copier asks for:
+
+| Question | Values | Default |
+|---|---|---|
+| `project_name` | lowercase letters, digits, dashes | — |
+| `stack` | `go`, `python`, `none` | — |
+| `chart` | does the project ship a Helm chart | yes unless `stack` is `none` |
+| `ci` | `github`, `gitlab` (one) | `gitlab` |
+| `github_owner` | GitHub owner (only with `ci=github`) | `wihrt` |
+| `image_registry` | image repository, no tag (only when `stack` is not `none`) | GitHub: `ghcr.io/<owner>/<project>`; GitLab: `$CI_REGISTRY_IMAGE` |
+| `chart_registry` | `oci://…` (only with `chart`) | GitHub: `oci://ghcr.io/<owner>/charts`; GitLab: `oci://$CI_REGISTRY_IMAGE/charts` |
+| `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release | `gitops` no, branch `main` |
+| `scaffold` | generate a minimal working skeleton | yes |
+
+`python_package`, `python_version`, `go_module`, `gitlab_component_path` and
+`devkit_repo` are asked when relevant. On an existing project, answer "no" to
+the skeleton: only the tooling files are written.
 
 Later, follow a new devkit release with `copier update`: it bumps every
 reference (mise includes, components, workflows) to the new tag.
@@ -46,10 +62,11 @@ reference (mise includes, components, workflows) to the new tag.
 
 | File | Role |
 |---|---|
-| `mise.toml` | `include` of the bricks' tools/env, `task_config.includes` of their tasks, `lint`/`fmt`/`test`/`build` aggregates |
-| `.pre-commit-config.yaml` | prek hooks: hygiene, gitleaks, ruff / golangci-lint fmt / helm-docs — through `mise exec`, so the versions are mise's |
-| `.gitlab-ci.yml` | one `include: component:` per brick |
-| `.github/workflows/ci.yml` | one reusable workflow per brick |
+| `mise.toml` | `include` of the `base` brick, the stack's and `helm` (with a chart), `task_config.includes` of their tasks, `lint`/`fmt`/`test`/`mutation`/`check` aggregates (with neither stack nor chart: `lint` and `check` only) |
+| `.pre-commit-config.yaml` | the hooks of the tooling standard, each running `mise run <task>`; `mise run test` on pre-push when there is code |
+| `.editorconfig`, `cog.toml`, `_typos.toml`, `.gitignore` | editorconfig, conventional commits, typos, ignored files |
+| `.gitlab-ci.yml` | one `include: component:` calling `check` |
+| `.github/workflows/ci.yml` | one call to the reusable `check` workflow |
 | `renovate.json` | `extends` the devkit presets |
 | skeleton (optional) | `pyproject.toml` + `src/` + `tests/`, `go.mod` + `main.go`, `charts/<name>/` |
 
@@ -105,15 +122,16 @@ includes = ["git::https://github.com/Wihrt/devkit.git//mise/go/tasks.toml?ref=X.
 **GitLab CI**
 
 ```yaml
-stages: [lint, test, build, publish]
+stages: [test]
 include:
-  - component: gitlab.com/wihrt/devkit/base@X.Y.Z
-  - component: gitlab.com/wihrt/devkit/go@X.Y.Z
+  - component: gitlab.com/wihrt/devkit/check@X.Y.Z   # mise run check + cog check on merge requests
   - component: gitlab.com/wihrt/devkit/mise@X.Y.Z   # any task, as one job
     inputs: { job_prefix: e2e, task: "test:e2e", stage: test }
 ```
 
-Every component takes `job_prefix` (change it when a component is included
+`check` runs `mise run check` over the full history (`GIT_DEPTH: 0`), with
+`MUTATION_BASE` set to the target branch, then `cog check` on merge requests;
+it starts a Docker-in-Docker service (not yet tried on a runner). Every component takes `job_prefix` (change it when a component is included
 twice, otherwise jobs silently overwrite each other), `root_dir` (monorepo),
 `git_auth` (see [private repositories](#private-repositories-who-clones-the-includes))
 and `image` (default `jdxcode/mise:<version>-debian`). Add a masked `GITHUB_TOKEN`
@@ -124,8 +142,8 @@ GitHub rate limits when mise downloads tools. The `.mise/` directory is cached.
 
 ```yaml
 jobs:
-  go:
-    uses: Wihrt/devkit/.github/workflows/go.yml@X.Y.Z
+  check:
+    uses: Wihrt/devkit/.github/workflows/check.yml@X.Y.Z   # mise run check + cog check on pull requests
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -146,7 +164,7 @@ task includes, components, workflows) into a single "devkit" PR.
 
 ## Monorepo
 
-Pick several stacks, or include a component once per sub-project with its own
+Include the `check` component once per sub-project with its own
 `root_dir` and `job_prefix`. For larger monorepos, route from the root
 `.gitlab-ci.yml` to child pipelines (`trigger:` + `rules:changes` with
 `compare_to` + `strategy: depend`), each sub-directory carrying its own

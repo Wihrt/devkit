@@ -24,6 +24,8 @@ jobs:
         with:
           # renovate: datasource=github-releases depName=jdx/mise
           version: 2026.11.10
+          # authenticated downloads of the tools: no GitHub rate limit
+          github_token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check
         env:
           # lets zizmor run its online audits (lint:actions) and mise fetch tools without rate limits

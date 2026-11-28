@@ -3,15 +3,19 @@
 #   copier copy gh:Wihrt/devkit my-project      # new or existing project
 #   copier update                               # follow a new devkit release
 #
-# One template, one answers file: pick the stacks you need (a monorepo can pick
-# several). Every generated file points at the devkit tag it was rendered from,
-# so `copier update` also bumps the mise includes and the CI references.
+# One template, one answers file: pick a stack (and a chart). Every generated
+# file points at the devkit tag it was rendered from, so `copier update` also bumps the mise includes and the CI references.
 
 _min_copier_version: "9.4.0"
 _subdirectory: template
 _answers_file: .copier-answers.yml
 _skip_if_exists:
   - README.md
+_tasks:
+  # Each one is safe to run again on `copier update`.
+  - "git rev-parse --git-dir >/dev/null 2>&1 || git init -b main"
+  - mise trust
+  - mise install
 _exclude:
   - "*.pyc"
   - "__pycache__"
@@ -22,52 +26,99 @@ project_name:
   validator: >-
     {% if not (project_name | regex_search('^[a-z][a-z0-9-]*$')) %}lowercase letters, digits and dashes only{% endif %}
 
-stacks:
+stack:
   type: str
-  help: Stacks used by this project
-  multiselect: true
+  help: "Language stack of the project (none: tooling only, or a chart-only repository)"
   choices:
-    Python: python
     Go: go
-    Helm: helm
+    Python: python
+    None: none
+
+chart:
+  type: bool
+  help: Does the project ship a Helm chart?
+  default: "{{ stack != 'none' }}"
 
 ci:
   type: str
-  help: CI orchestrator(s) to generate
-  multiselect: true
-  default: [gitlab]
+  help: CI orchestrator to generate
+  default: gitlab
   choices:
     GitLab CI: gitlab
     GitHub Actions: github
 
+github_owner:
+  type: str
+  help: GitHub user or organization that owns the project (the registries default to ghcr.io/<owner>)
+  default: wihrt
+  when: "{{ ci == 'github' }}"
+
+image_registry:
+  type: str
+  help: Image repository, without tag
+  default: "{{ 'ghcr.io/' ~ (github_owner | lower) ~ '/' ~ project_name if ci == 'github' else '$CI_REGISTRY_IMAGE' }}"
+  when: "{{ stack != 'none' }}"
+
+chart_registry:
+  type: str
+  help: OCI registry the chart is published to
+  default: "{{ 'oci://ghcr.io/' ~ (github_owner | lower) ~ '/charts' if ci == 'github' else 'oci://$CI_REGISTRY_IMAGE/charts' }}"
+  when: "{{ chart }}"
+
+gitops:
+  type: bool
+  help: Update a GitOps repository after each release?
+  default: false
+
+gitops_repo:
+  type: str
+  help: GitOps repository (https URL)
+  when: "{{ gitops }}"
+
+gitops_file:
+  type: str
+  help: File to update in the GitOps repository
+  when: "{{ gitops }}"
+
+gitops_key:
+  type: str
+  help: yq path of the value to update in that file
+  when: "{{ gitops }}"
+
+gitops_branch:
+  type: str
+  help: Branch of the GitOps repository
+  default: main
+  when: "{{ gitops }}"
+
 scaffold:
   type: bool
-  help: Generate a minimal working skeleton (pyproject/src/tests, go.mod/main.go, a chart)? Say no on an existing project.
+  help: Generate a minimal working skeleton (go.mod/main.go or pyproject/src/tests, a chart)? Say no on an existing project.
   default: true
 
 python_package:
   type: str
   help: Python import package name
   default: "{{ project_name | replace('-', '_') }}"
-  when: "{{ scaffold and 'python' in stacks }}"
+  when: "{{ scaffold and stack == 'python' }}"
 
 python_version:
   type: str
   help: Python version (written to .python-version, uv installs it)
   default: "3.14"
-  when: "{{ 'python' in stacks }}"
+  when: "{{ stack == 'python' }}"
 
 go_module:
   type: str
   help: Go module path
   default: "github.com/Wihrt/{{ project_name }}"
-  when: "{{ scaffold and 'go' in stacks }}"
+  when: "{{ scaffold and stack == 'go' }}"
 
 gitlab_component_path:
   type: str
   help: GitLab project that hosts the devkit components (components can only be included from the same GitLab instance)
   default: gitlab.com/wihrt/devkit
-  when: "{{ 'gitlab' in ci }}"
+  when: "{{ ci == 'gitlab' }}"
 
 devkit_repo:
   type: str
@@ -87,4 +138,11 @@ devkit_ref:
 devkit_github:
   type: str
   default: Wihrt/devkit
+  when: false
+
+# Hidden. Non-empty: the mise includes of the rendered mise.toml read the bricks
+# from this local devkit checkout instead of a git:: URL (acceptance tests).
+devkit_local_path:
+  type: str
+  default: ""
   when: false

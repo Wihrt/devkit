@@ -25,9 +25,12 @@ Consequences:
   `mise-tasks` is listed explicitly (a missing directory is fine).
 - A wildcard dependency matching no task is an error (`depends = ["test:*"]`
   with no `test:` task), so the generated `mise.toml` only declares the
-  aggregates its stacks can fill.
+  aggregates its stack and chart can fill (`lint` and `check = ["lint"]` when there is neither).
 - `run` strings are Tera templates: bash `${#array[@]}` opens a Tera comment and breaks the task, and Go templates (kubeconform's
   `{{.Group}}`) must sit inside `{% raw %}…{% endraw %}`.
+- A project rendered with a local `devkit_local_path` (acceptance tests) uses
+  absolute paths in both `include` and `task_config.includes`; the behaviour is
+  the same as with `git::`, minus the clone.
 - Remote task repos are cached in `MISE_CACHE_DIR/remote-git-tasks-cache`;
   always pin a tag or commit.
 
@@ -54,5 +57,5 @@ mise fetches `git::` includes with a built-in git client (gitoxide), not the
 - the cached clone keeps the original URL: the token is not written to
   `MISE_CACHE_DIR`, which CI caches between jobs.
 
-The GitLab components rely on the `insteadOf` form with `CI_JOB_TOKEN` (or
-`DEVKIT_GIT_TOKEN`); the GitHub workflows with an optional `git-token` secret.
+The GitLab component (`check`) relies on the `insteadOf` form with `CI_JOB_TOKEN` (or
+`DEVKIT_GIT_TOKEN`); the GitHub workflow (`check.yml`) with an optional `git-token` secret.

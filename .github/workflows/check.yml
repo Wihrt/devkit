@@ -1,0 +1,61 @@
+# devkit · check — reusable workflow. GitHub only orchestrates: the job runs
+# `mise run check`, exactly what you run locally.
+#
+#   jobs:
+#     check:
+#       uses: Wihrt/devkit/.github/workflows/check.yml@<version>
+name: devkit-check
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory holding the project's mise.toml
+        type: string
+        default: "."
+    secrets:
+      git-token:
+        description: Token able to read private repositories read by mise git includes (devkit fork, private task repos)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # the whole history: gitleaks scans it, mutation and cog compare with the target branch
+          fetch-depth: 0
+          persist-credentials: false
+      # mise clones its git:: includes itself; github.token only reads this repository.
+      - name: Credentials for private mise git includes
+        env:
+          GIT_TOKEN: ${{ secrets.git-token }}
+        run: '[ -z "$GIT_TOKEN" ] || git config --global url."https://x-access-token:${GIT_TOKEN}@github.com/".insteadOf "https://github.com/"'
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.11.10
+          working_directory: ${{ inputs.working-directory }}
+          # authenticated downloads of the tools: no GitHub rate limit
+          github_token: ${{ github.token }}
+      - name: Check
+        env:
+          # lets zizmor run its online audits (lint:actions) and mise fetch tools without rate limits
+          GITHUB_TOKEN: ${{ github.token }}
+          MUTATION_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+        run: mise run check
+      - name: Conventional commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch origin "$BASE_REF"
+          b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
+          [ -z "$b" ] || mise exec -- cog check "$b..HEAD"

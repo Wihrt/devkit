@@ -3,6 +3,9 @@
   "description": "devkit baseline: every project extends this, plus one preset per stack",
   "extends": [
     "config:recommended",
+    "docker:pinDigests",
+    "helpers:pinGitHubActionDigests",
+    ":enablePreCommit",
     ":dependencyDashboard"
   ],
   "minimumReleaseAge": "3 days",

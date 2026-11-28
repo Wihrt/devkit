@@ -2,8 +2,11 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>{{ devkit_github }}//renovate/default"
-{%- for s in stacks %},
-    "github>{{ devkit_github }}//renovate/{{ s }}"
-{%- endfor %}
+{%- if stack != 'none' %},
+    "github>{{ devkit_github }}//renovate/{{ stack }}"
+{%- endif %}
+{%- if chart %},
+    "github>{{ devkit_github }}//renovate/helm"
+{%- endif %}
   ]
 }

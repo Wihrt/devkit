@@ -4,12 +4,22 @@
 # Tools and env come from devkit through `include`; tasks through
 # `task_config.includes`. Anything declared in this file wins over devkit:
 # add a [tools] entry to pin another version, an [env] entry to change a
-# default, a [tasks."lint:python"] to replace a shared task.
-{%- set bricks = ['base'] + stacks %}
+# default, a [tasks."lint:py"] to replace a shared task.
+{%- set bricks = ['base'] %}
+{%- if stack != 'none' %}{% set bricks = bricks + [stack] %}{% endif %}
+{%- if chart %}{% set bricks = bricks + ['helm'] %}{% endif %}
+{%- set has_code = stack != 'none' or chart %}
+{%- macro source(brick, file) -%}
+{%- if devkit_local_path -%}
+{{ devkit_local_path }}/mise/{{ brick }}/{{ file }}
+{%- else -%}
+git::{{ devkit_repo }}//mise/{{ brick }}/{{ file }}?ref={{ devkit_ref }}
+{%- endif -%}
+{%- endmacro %}
 
 include = [
 {%- for b in bricks %}
-  "git::{{ devkit_repo }}//mise/{{ b }}/mise.toml?ref={{ devkit_ref }}",
+  "{{ source(b, 'mise.toml') }}",
 {%- endfor %}
 ]
 
@@ -21,15 +31,33 @@ experimental = true
 # The last entry wins on a name clash: local tasks come after devkit's.
 includes = [
 {%- for b in bricks %}
-  "git::{{ devkit_repo }}//mise/{{ b }}/tasks.toml?ref={{ devkit_ref }}",
+  "{{ source(b, 'tasks.toml') }}",
 {%- endfor %}
   "mise-tasks",
 ]
-{%- set verbs = {'lint': true, 'fmt': ('python' in stacks or 'go' in stacks), 'test': true, 'build': true} %}
-{%- if not stacks %}{% set verbs = {'lint': true} %}{% endif %}
-{%- for verb, on in verbs.items() if on %}
 
-[tasks.{{ verb }}]
-description = "Every {{ verb }}:* task"
-depends = ["{{ verb }}:*"]
-{%- endfor %}
+# A wildcard dependency that matches no task is an error in mise: only the
+# aggregates this project can fill are declared.
+[tasks.lint]
+description = "Every lint:* task"
+depends = ["lint:*"]
+{%- if stack != 'none' %}
+
+[tasks.fmt]
+description = "Every fmt:* task"
+depends = ["fmt:*"]
+{%- endif %}
+{%- if has_code %}
+
+[tasks.test]
+description = "Every test:* task"
+depends = ["test:*"]
+
+[tasks.mutation]
+description = "Every mutation:* task"
+depends = ["mutation:*"]
+{%- endif %}
+
+[tasks.check]
+description = "{{ 'lint, test and mutation' if has_code else 'lint' }} (CI entrypoint)"
+depends = [{{ '"lint", "test", "mutation"' if has_code else '"lint"' }}]

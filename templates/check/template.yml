@@ -1,9 +1,13 @@
-# devkit · helm — lint, kubeconform validation, packaging and OCI publishing.
+# devkit · check — one job running `mise run check`, the same command as locally,
+# then the conventional-commit check on a merge request.
+#
+#   include:
+#     - component: gitlab.com/wihrt/devkit/check@<version>
 spec:
-  description: Lint, validate, package and publish the Helm charts under $CHARTS_DIR
+  description: Run `mise run check` (lint, test, mutation) and check commit messages on merge requests
   inputs:
     job_prefix:
-      default: helm
+      default: check
       description: Prefix of every job name. Change it when the component is included twice (monorepo), otherwise jobs silently overwrite each other.
     root_dir:
       default: "."
@@ -20,26 +24,24 @@ spec:
         for public projects).
     image:
       # renovate: datasource=docker depName=jdxcode/mise
-      default: jdxcode/mise:2026.10.9-debian
+      default: jdxcode/mise:2026.11.10-debian
       description: Image providing mise, git and curl. Tools themselves come from mise.toml.
-    stage_lint:
-      default: lint
-    stage_test:
+    stage:
       default: test
-    stage_build:
-      default: build
-    stage_publish:
-      default: publish
-    registry:
-      default: oci://$CI_REGISTRY_IMAGE/charts
-      description: OCI registry the charts are pushed to (GitLab's own registry by default)
-    publish_if:
-      default: $CI_COMMIT_TAG
-      description: rules:if expression for the publish job. Any unset variable (e.g. $NEVER) disables publishing.
 ---
-".$[[ inputs.job_prefix ]]:mise":
+"$[[ inputs.job_prefix ]]":
   image: $[[ inputs.image ]]
+  stage: $[[ inputs.stage ]]
+  # UNVERIFIED: Docker-in-Docker, for the tasks that build or run containers
+  # (boundary tests, image build). The mise image has no docker client: a task
+  # needing one must install it through mise.toml. Not yet tried on a runner.
+  services:
+    - docker:dind
   variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    # the whole history: gitleaks scans it, mutation and cog compare with the target branch
+    GIT_DEPTH: "0"
     # Everything mise downloads lives under .mise/, which is cached between jobs.
     MISE_DATA_DIR: $CI_PROJECT_DIR/.mise/data
     MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
@@ -63,36 +65,14 @@ spec:
       fi
     - cd "$[[ inputs.root_dir ]]"
     - mise install
-
-"$[[ inputs.job_prefix ]]:lint":
-  extends: ".$[[ inputs.job_prefix ]]:mise"
-  stage: $[[ inputs.stage_lint ]]
   script:
-    - mise run lint:helm
-
-"$[[ inputs.job_prefix ]]:test":
-  extends: ".$[[ inputs.job_prefix ]]:mise"
-  stage: $[[ inputs.stage_test ]]
-  script:
-    - mise run test:helm
-
-"$[[ inputs.job_prefix ]]:build":
-  extends: ".$[[ inputs.job_prefix ]]:mise"
-  stage: $[[ inputs.stage_build ]]
-  script:
-    - mise run build:helm
-  artifacts:
-    paths:
-      - $[[ inputs.root_dir ]]/dist/charts/
-
-"$[[ inputs.job_prefix ]]:publish":
-  extends: ".$[[ inputs.job_prefix ]]:mise"
-  stage: $[[ inputs.stage_publish ]]
-  variables:
-    HELM_REGISTRY: $[[ inputs.registry ]]
-    HELM_REGISTRY_USERNAME: $CI_REGISTRY_USER
-    HELM_REGISTRY_PASSWORD: $CI_REGISTRY_PASSWORD
-  script:
-    - mise run publish:helm
-  rules:
-    - if: $[[ inputs.publish_if ]]
+    - |
+      target="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_DEFAULT_BRANCH}"
+      git fetch origin "$target"
+      export MUTATION_BASE="origin/$target"
+      mise run check
+    - |
+      if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
+        b=$(git rev-list --reverse "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD" | head -1)
+        [ -z "$b" ] || mise exec -- cog check "$b..HEAD"
+      fi

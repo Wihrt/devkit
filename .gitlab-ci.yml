@@ -5,7 +5,9 @@
 stages: [lint, release]
 
 include:
-  - component: $CI_SERVER_FQDN/$CI_PROJECT_PATH/base@$CI_COMMIT_SHA
+  - component: $CI_SERVER_FQDN/$CI_PROJECT_PATH/check@$CI_COMMIT_SHA
+    inputs:
+      stage: lint
 
 release:
   stage: release
