@@ -49,13 +49,12 @@ jobs:
         env:
           # lets zizmor run its online audits (lint:actions) and mise fetch tools without rate limits
           GITHUB_TOKEN: ${{ github.token }}
-          MUTATION_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          MUTATION_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || format('origin/{0}', github.event.repository.default_branch) }}
         run: mise run check
       - name: Conventional commits
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch origin "$BASE_REF"
           b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
           [ -z "$b" ] || mise exec -- cog check "$b..HEAD"

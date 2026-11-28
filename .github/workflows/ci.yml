@@ -36,6 +36,5 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch origin "$BASE_REF"
           b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
           [ -z "$b" ] || mise exec -- cog check "$b..HEAD"
