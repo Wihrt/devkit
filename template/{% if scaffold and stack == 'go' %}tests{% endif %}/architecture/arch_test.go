@@ -24,7 +24,7 @@ var (
 
 // buildTags lists the custom build tags of the module. The graph is read once
 // without them and once with them all; a file behind a tag missing here is not seen.
-var buildTags = []string{}
+var buildTags = []string{"container"}
 
 const (
 	domainDir   = "/internal/domain"

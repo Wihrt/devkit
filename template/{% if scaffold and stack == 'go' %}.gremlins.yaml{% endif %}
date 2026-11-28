@@ -1,5 +1,0 @@
-# The unit tests are what gremlins measures. The composition root has none: the boundary tests
-# (test/) run it, and gremlins does not count them.
-unleash:
-  exclude-files:
-    - ^cmd/
