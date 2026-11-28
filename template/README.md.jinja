@@ -25,4 +25,11 @@ CI runs `mise run check` ({{ 'GitHub Actions' if ci == 'github' else 'GitLab CI'
 commit message follows Conventional Commits. Git hooks are installed by mise
 when you enter the directory (`mise run setup` otherwise).
 
+{%- if stack == 'python' %}
+
+The python brick expects the standard layout: `tests/unit` and `tests/architecture` (run by `test:py`) and
+`tests/container` (the boundary tests, `test:container`). An existing project either adopts that layout or
+overrides `test:py` in its own `mise.toml`.
+
+{% endif -%}
 Update the tooling with `copier update`.

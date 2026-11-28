@@ -137,14 +137,18 @@ description = "Mutate the changed Python files, the unit tests being the judge"
 run = '''
 set -eu
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true
+report=coverage/gremlins/gremlins.json
+rm -f "$report"  # the verdict reads this run's report, never an old one
 if [ "${MUTATION_FULL:-}" != 1 ] && git rev-parse --verify --quiet "$MUTATION_BASE" >/dev/null; then
   targets=$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- 'src/{{ python_package }}/*.py' | paste -sd, -)
+  test -n "$targets" || exit 0
+  least=0
 else
   targets=$(git ls-files --cached --others --exclude-standard 'src/{{ python_package }}/*.py' | paste -sd, -)
+  least=1  # everything is mutated: a run without a mutant proves nothing
 fi
-test -n "$targets" || exit 0
 uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
-jq -e '.summary.survived == 0 and .summary.error == 0' coverage/gremlins/gremlins.json
+jq -e --argjson least "$least" '.summary.survived == 0 and .summary.error == 0 and .summary.total >= $least' "$report"
 '''
 
 [tasks.dev]

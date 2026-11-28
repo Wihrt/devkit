@@ -53,7 +53,7 @@ be installed on your machine. Copier asks for:
 
 `python_package`, `python_version` (3.14 or 3.13: the Dockerfile base is pinned for each), `go_module`, `gitlab_component_path` and
 `devkit_repo` are asked when relevant. On an existing project, answer "no" to
-the skeleton: only the tooling files are written.
+the skeleton: only the tooling files are written. The python brick still expects `tests/unit` and `tests/architecture` (`test:py`) and `tests/container` (boundary tests): an existing project adopts that layout or overrides `test:py` in its own `mise.toml`.
 
 Later, follow a new devkit release with `copier update`: it bumps every
 reference (mise includes, components, workflows) to the new tag.

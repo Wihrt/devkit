@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GREETING = "Hello from the boundary tests"
 
 
-def compose(project: str, *args: str, env: dict[str, str] | None = None) -> str:
+def compose(project: str, *args: str, env: dict[str, str] | None = None, check: bool = True) -> str:
     """Run docker compose on the instrumented product and return its output."""
     files = ["-f", str(ROOT / "compose.yaml"), "-f", str(ROOT / "compose.cover.yaml")]
     done = subprocess.run(
@@ -33,7 +33,7 @@ def compose(project: str, *args: str, env: dict[str, str] | None = None) -> str:
         text=True,
         check=False,
     )
-    assert done.returncode == 0, f"compose {args[0]}: {done.stdout}{done.stderr}"
+    assert not check or done.returncode == 0, f"compose {args[0]}: {done.stdout}{done.stderr}"
     return done.stdout + done.stderr
 
 
@@ -96,8 +96,9 @@ def started(**env: str) -> Iterator[Product]:
         wait_until_answering(product)
         yield product
     finally:
-        compose(project, "stop", "-t", "20")
-        compose(project, "down", "-v", "--remove-orphans", "--rmi", "local")
+        # Best effort: a failed teardown must neither skip `down` nor hide the error of the test.
+        compose(project, "stop", "-t", "20", check=False)  # SIGTERM: the measure is written
+        compose(project, "down", "-v", "--remove-orphans", "--rmi", "local", check=False)
 
 
 @pytest.fixture(scope="session")
