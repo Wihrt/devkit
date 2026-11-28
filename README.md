@@ -68,7 +68,7 @@ reference (mise includes, components, workflows) to the new tag.
 | `.gitlab-ci.yml` | one `include: component:` calling `check` |
 | `.github/workflows/ci.yml` | one call to the reusable `check` workflow |
 | `renovate.json` | `extends` the devkit presets |
-| skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: the same service with FastAPI (`src/<package>/`, `tests/unit`, `tests/architecture`, `tests/container`, `pyproject.toml`, `uv.lock`, `Dockerfile`, `compose.yaml`); `charts/<name>/` |
+| skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: the same service with FastAPI (`src/<package>/`, `tests/unit`, `tests/architecture`, `tests/container`, `pyproject.toml`, `uv.lock`, `Dockerfile`, `compose.yaml`); `charts/<name>/` (Deployment and Service of the service above under the restricted Pod Security Standard, helm-unittest suites killing every `mutation:helm:<name>` mutant) |
 
 Git hooks install themselves: the base brick declares a mise `enter` hook
 running `prek install` (or run `mise run setup`).
@@ -81,11 +81,11 @@ running `prek install` (or run `mise run setup`).
 | python | `install:py`, `lint:py` (ruff, ty), `fmt:py`, `test:py` (`.tdd/junit.xml`) | uv, ruff, ty (uv brings Python) |
 | go | `lint:go` (golangci-lint, `go mod tidy -diff`, govulncheck), `fmt:go`, `test:go` (gotestsum, `.tdd/junit.xml`), `mutation:go` (gremlins) | go, golangci-lint, gotestsum, govulncheck, gremlins |
 | image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`) | hadolint |
-| helm | `deps:helm`, `lint:helm`, `test:helm` (helm template → kubeconform), `docs:helm`, `build:helm`, `publish:helm` | helm, kubeconform, helm-docs |
+| helm | `setup:helm` (helm-unittest plugin at a pinned version, in `.helm/`), `deps:helm`, `lint:helm`, `lint:k8s` (helm template → kubeconform), `test:helm` (helm-unittest, `.tdd/helm.xml`), `docs:helm`, `build:helm` (`VERSION` becomes chart version and appVersion), `publish:helm` | helm, kubeconform, helm-docs, helm-mutation-test |
 
 Differences between local and CI are explicit variables set by the CI
 wrappers, never a test on `$CI` inside a task: `UV_LOCKED=1` (stale `uv.lock`
-fails), `HELM_REGISTRY` / `HELM_REGISTRY_USERNAME` / `HELM_REGISTRY_PASSWORD`,
+fails), `VERSION`, `HELM_REGISTRY`, `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`,
 `GO_TEST_FLAGS`, `KUBERNETES_VERSION`, `CHARTS_DIR`, `HELM_DIST_DIR`.
 
 ### Overriding

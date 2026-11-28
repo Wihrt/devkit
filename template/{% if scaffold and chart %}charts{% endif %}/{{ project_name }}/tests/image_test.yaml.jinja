@@ -1,0 +1,48 @@
+suite: image
+templates:
+  - deployment.yaml
+release:
+  name: demo
+tests:
+  - it: runs the default repository at the appVersion of the chart
+    asserts:
+      - equal:
+{%- if stack != 'none' and not image_registry.startswith('$') %}
+          path: spec.template.spec.containers[0].image
+          value: {{ image_registry }}:0.1.0
+{%- else %}
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/{{ project_name }}:0.1.0
+{%- endif %}
+
+  - it: follows the appVersion when the tag is empty
+    chart:
+      appVersion: 2.3.4
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ":2.3.4$"
+
+  - it: prefers the tag of the values to the appVersion
+    set:
+      image.tag: sha-abc1234
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ":sha-abc1234$"
+
+  - it: takes the repository of the values
+    set:
+      image.repository: example.org/other
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: example.org/other:0.1.0
+
+  - it: takes the pull policy of the values
+    set:
+      image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always

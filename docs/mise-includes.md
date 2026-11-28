@@ -26,6 +26,7 @@ Consequences:
 - A wildcard dependency matching no task is an error (`depends = ["test:*"]`
   with no `test:` task), so the generated `mise.toml` only declares the
   aggregates its stack and chart can fill (`lint` and `check = ["lint"]` when there is neither).
+- A `*` wildcard stops at a colon: `mutation:*` does not match `mutation:helm:<chart>`, so the `mutation` aggregate depends on `mutation:**`.
 - `run` strings are Tera templates: bash `${#array[@]}` opens a Tera comment and breaks the task, and Go templates (kubeconform's
   `{{.Group}}`) must sit inside `{% raw %}…{% endraw %}`.
 - A project rendered with a local `devkit_local_path` (acceptance tests) uses

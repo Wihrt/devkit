@@ -11,7 +11,8 @@
 {%- set has_code = stack != 'none' or chart %}
 {%- set go_service = scaffold and stack == 'go' %}
 {%- set py_service = scaffold and stack == 'python' %}
-{%- set has_mutation = has_code and not (stack == 'python' and not scaffold) %}
+{%- set helm_service = scaffold and chart %}
+{%- set has_mutation = stack == 'go' or py_service or helm_service %}
 {%- macro source(brick, file) -%}
 {%- if devkit_local_path -%}
 {{ devkit_local_path }}/mise/{{ brick }}/{{ file }}
@@ -50,17 +51,26 @@ depends = ["lint:*"]
 description = "Every fmt:* task"
 depends = ["fmt:*"]
 {%- endif %}
-{%- if stack != 'none' %}
+{%- if stack != 'none' or chart %}
 
 [env]
+{%- endif %}
 {%- if stack == 'python' %}
 # uv installs and uses its own interpreter (.python-version), never one it finds on the machine.
 UV_PYTHON_PREFERENCE = "managed"
 {%- endif %}
+{%- if stack != 'none' %}
 {%- if image_registry == '$CI_REGISTRY_IMAGE' %}
 IMAGE_REPOSITORY = "{% raw %}{{ get_env(name='IMAGE_REPOSITORY', default=get_env(name='CI_REGISTRY_IMAGE', default='')) }}{% endraw %}"
 {%- else %}
 IMAGE_REPOSITORY = "{% raw %}{{ get_env(name='IMAGE_REPOSITORY', default='{% endraw %}{{ image_registry }}{% raw %}') }}{% endraw %}"
+{%- endif %}
+{%- endif %}
+{%- if chart %}
+{%- if '$CI_REGISTRY_IMAGE' in chart_registry %}
+HELM_REGISTRY = "{% raw %}{% if get_env(name='HELM_REGISTRY', default='') %}{{ get_env(name='HELM_REGISTRY') }}{% elif get_env(name='CI_REGISTRY_IMAGE', default='') %}oci://{{ get_env(name='CI_REGISTRY_IMAGE') }}/charts{% endif %}{% endraw %}"
+{%- else %}
+HELM_REGISTRY = "{% raw %}{{ get_env(name='HELM_REGISTRY', default='{% endraw %}{{ chart_registry }}{% raw %}') }}{% endraw %}"
 {%- endif %}
 {%- endif %}
 {%- if has_code %}
@@ -89,8 +99,8 @@ COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage lcov -o .tdd/cover/py.
 {%- if has_mutation %}
 
 [tasks.mutation]
-description = "Every mutation:* task"
-depends = ["mutation:*"]
+description = "Every mutation:* task, the per-chart ones (mutation:helm:<chart>) included"
+depends = ["mutation:**"]
 {%- endif %}
 
 [tasks.check]
@@ -154,4 +164,30 @@ jq -e --argjson least "$least" '.summary.survived == 0 and .summary.error == 0 a
 [tasks.dev]
 description = "Run the service with Docker Compose, rebuilt when the code changes"
 run = "docker compose up --build --watch"
+{%- endif %}
+{%- if helm_service %}
+
+# Mutates the chart when it changed since MUTATION_BASE, or all of it with MUTATION_FULL=1 or
+# without a base (a fresh project has no origin). The verdict is the jq on the report, which
+# also needs at least one mutant when everything is mutated.
+[tasks."mutation:helm:{{ project_name }}"]
+description = "Mutate the chart {{ project_name }}, the helm-unittest suites being the judge"
+depends = ["setup:helm"]
+run = '''
+set -eu
+report=.tdd/mutation-helm-{{ project_name }}/mutation-report.json
+mkdir -p .tdd
+rm -f "$report"  # the verdict reads this run's report, never an old one
+if [ "${MUTATION_FULL:-}" != 1 ] && git rev-parse --verify --quiet "$MUTATION_BASE" >/dev/null; then
+  [ -n "$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- 'charts/{{ project_name }}')" ] || exit 0
+  since="--since $MUTATION_BASE"
+  least=0
+else
+  since=""
+  least=1  # everything is mutated: a run without a mutant proves nothing
+fi
+# shellcheck disable=SC2086
+helm-mutation-test charts/{{ project_name }} $since --report console,json --report-dir .tdd/mutation-helm-{{ project_name }}
+jq -e --argjson least "$least" '.tally.survived == 0 and .tally.noCoverage == 0 and .tally.killed + .tally.survived + .tally.noCoverage >= $least' "$report"
+'''
 {%- endif %}
