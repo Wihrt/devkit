@@ -17,8 +17,8 @@ def chart_only(tmp_path_factory):
     return render(tmp_path_factory.mktemp("chart"), **CHART_ONLY)
 
 
-def _chart_killed(project: Path) -> int:
-    report = project / ".tdd" / f"mutation-helm-{NAME}" / "mutation-report.json"
+def _chart_killed(project: Path, name: str = NAME) -> int:
+    report = project / ".tdd" / f"mutation-helm-{name}" / "mutation-report.json"
     assert report.is_file(), "no chart mutation report"
     return json.loads(report.read_text())["tally"]["killed"]
 
@@ -43,6 +43,14 @@ def test_GAB002_go_avec_chart_check_vert_et_arbre_propre(tmp_path):
     assert run(project, "git", "status", "--porcelain").stdout == ""
     assert _go_killed(project) >= 1
     assert _chart_killed(project) >= 1
+
+
+def test_GAB002_chart_autre_nom_check_vert_et_arbre_propre(tmp_path):
+    project = render(tmp_path, **{**CHART_ONLY, "project_name": "mon-app"})
+    check = run(project, "mise", "run", "check")
+    assert check.returncode == 0, check.stdout + check.stderr
+    assert run(project, "git", "status", "--porcelain").stdout == ""
+    assert _chart_killed(project, "mon-app") >= 1
 
 
 def test_GAB005_mutation_du_chart_tue_des_mutants(chart_only):
