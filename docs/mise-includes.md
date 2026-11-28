@@ -1,7 +1,8 @@
 # mise includes — what was checked
 
 Verified with mise 2026.10.9 against a local git server, and against the mise
-and Renovate sources. These are the constraints devkit's layout is built on.
+and Renovate sources; devkit now pins mise 2026.11.10 and its acceptance tests
+exercise the includes, but this page was not re-verified line by line against it. These are the constraints devkit's layout is built on.
 
 ## Two include mechanisms, two files per brick
 

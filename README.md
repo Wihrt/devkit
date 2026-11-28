@@ -24,7 +24,7 @@ The rule that holds it together: **a CI job never contains logic, it runs
 versions, and switching between GitLab and GitHub changes nothing but the
 orchestration.
 
-Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`, `gitops` (with `gitops=yes`). CI has three entry points: `mise run check`, once it passed `publish` (image and chart), and on a tag `gitops`.
+Bricks available today: `base` (always), `python`, `go`, `image` (with a stack: build, scan, publish), `helm`, `gitops` (with `gitops=yes`). CI has three entry points: `mise run check`, once it passed `publish` (image and chart), and on a tag `gitops`.
 
 ## Start a project
 
@@ -43,15 +43,16 @@ be installed on your machine. Copier asks for:
 |---|---|---|
 | `project_name` | lowercase letters, digits, dashes | — |
 | `stack` | `go`, `python`, `none` | — |
-| `chart` | does the project ship a Helm chart | yes unless `stack` is `none` |
+| `scaffold` | generate a minimal working skeleton (asked before `chart`) | yes |
+| `chart` | does the project ship a Helm chart | yes with a `stack` and the skeleton; no otherwise (a chart-only repository answers yes) |
 | `ci` | `github`, `gitlab` (one) | `gitlab` |
 | `github_owner` | GitHub owner (only with `ci=github`) | `wihrt` |
 | `image_registry` | image repository, no tag (only when `stack` is not `none`) | GitHub: `ghcr.io/<owner>/<project>`; GitLab: `$CI_REGISTRY_IMAGE` |
 | `chart_registry` | `oci://…` (only with `chart`) | GitHub: `oci://ghcr.io/<owner>/charts`; GitLab: `oci://$CI_REGISTRY_IMAGE/charts` |
 | `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release; repo, file and key (a plain yq path: `.name` segments with optional `[n]` indexes, names of letters, digits, `_`, `-`) are required with `gitops` | `gitops` no, branch `main` |
-| `scaffold` | generate a minimal working skeleton | yes |
 
-`python_package`, `go_module`, `gitlab_component_path` and
+`python_package` (with `stack=python`, skeleton or not: `mutation:py` mutates `src/<package>/`),
+`go_module` (with the Go skeleton), `gitlab_component_path` and
 `devkit_repo` are asked when relevant. On an existing project, answer "no" to
 the skeleton: only the tooling files are written. A scaffolded Python project is pinned to Python 3.13 (the distroless image's interpreter); without the skeleton no Python version is imposed (no `.python-version`). The python brick still expects `tests/unit` and `tests/architecture` (`test:py`) and `tests/container` (boundary tests): an existing project adopts that layout or overrides `test:py` in its own `mise.toml`.
 
@@ -62,11 +63,12 @@ reference (mise includes, components, workflows) to the new tag.
 
 | File | Role |
 |---|---|
-| `mise.toml` | `include` of the `base` brick, the stack's and `helm` (with a chart), `task_config.includes` of their tasks, `lint`/`fmt`/`test`/`mutation`/`check` aggregates (with neither stack nor chart: `lint` and `check` only) |
+| `mise.toml` | `include` of the `base` brick, the stack's and `helm` (with a chart), `task_config.includes` of their tasks, `lint`/`fmt`/`test`/`mutation`/`check` aggregates (with neither stack nor chart: `lint` and `check` only; `mutation` for Go, Python and a scaffolded chart) |
 | `.pre-commit-config.yaml` | the hooks of the tooling standard, each running `mise run <task>`; `mise run test` on pre-push when there is code |
 | `.editorconfig`, `cog.toml`, `_typos.toml`, `.gitignore` | editorconfig, conventional commits, typos, ignored files |
-| `.gitlab-ci.yml` | one `include: component:` calling `check` |
-| `.github/workflows/ci.yml` | one call to the reusable `check` workflow |
+| `.gitlab-ci.yml` | `include: component:` for `check`, plus `publish` (with a stack or a chart) and `gitops` (with `gitops=yes`) |
+| `.github/workflows/ci.yml` | calls to the reusable `check` workflow, plus `publish` (with a stack or a chart) and `gitops` (with `gitops=yes`) |
+| `.github/zizmor.yml` | GitHub only: lets the devkit reusable workflows be referenced by tag (zizmor `ref-pin`) |
 | `renovate.json` | `extends` the devkit presets |
 | skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: the same service with FastAPI (`src/<package>/`, `tests/unit`, `tests/architecture`, `tests/container`, `pyproject.toml`, `uv.lock`, `Dockerfile`, `compose.yaml`); `charts/<name>/` (Deployment and Service of the service above under the restricted Pod Security Standard, helm-unittest suites killing every `mutation:helm:<name>` mutant) |
 
@@ -80,13 +82,13 @@ running `prek install` (or run `mise run setup`).
 | base | `setup`, `lint:secrets`, `lint:typos`, `lint:editorconfig`, `lint:renovate`, `lint:actions`, `hook:commit-msg` | prek, gitleaks, cocogitto, typos, editorconfig-checker, node, jq, actionlint, zizmor |
 | python | `install:py`, `lint:py` (ruff, ty), `fmt:py`, `test:py` (`.tdd/junit.xml`) | uv, ruff, ty (uv brings Python) |
 | go | `lint:go` (golangci-lint, `go mod tidy -diff`, govulncheck), `fmt:go`, `test:go` (gotestsum, `.tdd/junit.xml`), `mutation:go` (gremlins) | go, golangci-lint, gotestsum, govulncheck, gremlins |
-| image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`) | hadolint |
+| image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`), `scan:image` (trivy), `publish:image` | hadolint, trivy |
 | helm | `setup:helm` (helm-unittest plugin at a pinned version, in `.helm/`), `deps:helm`, `lint:helm`, `lint:k8s` (helm template → kubeconform), `test:helm` (helm-unittest, `.tdd/helm.xml`), `docs:helm`, `build:helm` (`VERSION` becomes chart version and appVersion), `publish:helm` | helm, kubeconform, helm-docs, helm-mutation-test |
 | gitops | `deploy:gitops` (`GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `GITOPS_BRANCH`, `GITOPS_TOKEN`, `VERSION`) | yq |
 
 Differences between local and CI are explicit variables set by the CI
-wrappers, never a test on `$CI` inside a task: `UV_LOCKED=1` (stale `uv.lock`
-fails), `VERSION`, `HELM_REGISTRY`, `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`,
+wrappers, never a test on `$CI` inside a task: `UV_LOCKED=1` (set by the `check`
+workflow and component: a stale `uv.lock` fails), `VERSION`, `HELM_REGISTRY`, `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`,
 `GO_TEST_FLAGS`, `KUBERNETES_VERSION`, `CHARTS_DIR`, `HELM_DIST_DIR`.
 
 ### Overriding
@@ -124,11 +126,11 @@ includes = ["git::https://github.com/Wihrt/devkit.git//mise/go/tasks.toml?ref=X.
 **GitLab CI**
 
 ```yaml
-stages: [test]
+stages: [test, publish, deploy]
 include:
   - component: gitlab.com/wihrt/devkit/check@X.Y.Z   # mise run check + cog check on merge requests
   - component: gitlab.com/wihrt/devkit/publish@X.Y.Z   # after check: image (branch, tag) and chart (tag)
-    inputs: { publish_image: true, publish_chart: true }       # stages: [test, publish]
+    inputs: { publish_image: true, publish_chart: true }       # stage: publish
   - component: gitlab.com/wihrt/devkit/gitops@X.Y.Z   # after publish, on a tag: mise run deploy:gitops (stage: deploy)
   - component: gitlab.com/wihrt/devkit/mise@X.Y.Z   # any task, as one job
     inputs: { job_prefix: e2e, task: "test:e2e", stage: test }
@@ -305,9 +307,9 @@ mise run check   # lint + test:template (acceptance tests of the Copier template
 `mise run check` is also what CI runs, plus `cog check` on pull requests.
 
 Further notes: [docs/mise-includes.md](docs/mise-includes.md) records how mise
-includes actually behave, checked against mise 2026.10.
+includes actually behave (first checked against mise 2026.10; devkit pins 2026.11.10 and its acceptance tests exercise the includes).
 
 ## Roadmap
 
-kustomize brick, container image build (`BUILDER`, `IMAGE_CACHE_REF`), Java,
+kustomize brick, a shared build cache for the image (`BUILDER`, `IMAGE_CACHE_REF`), Java,
 PHP.
