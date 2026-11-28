@@ -1,0 +1,22 @@
+// Package http serves the use cases over HTTP.
+package http
+
+import (
+	"fmt"
+	"log/slog"
+	nethttp "net/http"
+
+	"{{ go_module }}/internal/app"
+)
+
+// NewHandler routes GET /hello to the greeter and logs one line per request.
+func NewHandler(greeter *app.Greeter, logger *slog.Logger) nethttp.Handler {
+	mux := nethttp.NewServeMux()
+	mux.HandleFunc("GET /hello", func(w nethttp.ResponseWriter, _ *nethttp.Request) {
+		_, _ = fmt.Fprint(w, greeter.Greet())
+	})
+	return nethttp.HandlerFunc(func(w nethttp.ResponseWriter, r *nethttp.Request) {
+		mux.ServeHTTP(w, r)
+		logger.InfoContext(r.Context(), "request", "method", r.Method, "path", r.URL.Path)
+	})
+}

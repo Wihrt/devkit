@@ -1,7 +1,8 @@
 #:schema https://mise.jdx.dev/schema/mise.json
 # devkit · python — uv manages the interpreter (.python-version / requires-python)
-# and the virtualenv; mise only brings uv itself and ruff.
+# and the virtualenv; mise brings uv, ruff and ty. ty is 0.0.x (beta): keep it pinned exactly.
 
 [tools]
-ruff = "0.17.0"
-uv = "0.13.0"
+ruff = "0.17.6"
+ty = "0.0.112"
+uv = "0.13.10"

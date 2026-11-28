@@ -5,7 +5,7 @@
   "packageRules": [
     {
       "description": "A tool bump in a brick, an image or an action is a fix for devkit consumers: release-please cuts a patch",
-      "matchFileNames": ["mise/**", "templates/**", ".github/workflows/{base,python,go,helm}.yml", "action.yml"],
+      "matchFileNames": ["mise/**", "templates/**", ".github/workflows/{check,publish,gitops}.yml", "action.yml"],
       "semanticCommitType": "fix"
     },
     {

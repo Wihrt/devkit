@@ -1,25 +1,25 @@
 #:schema https://mise.jdx.dev/schema/mise-task.json
 # devkit · python tasks.
-# CI sets UV_LOCKED=1, so a uv.lock out of date with pyproject.toml fails the
+# The check workflow and component set UV_LOCKED=1, so a uv.lock out of date with pyproject.toml fails the
 # job instead of being silently rewritten.
 
-["install:python"]
+["install:py"]
 description = "Create or refresh the virtualenv from uv.lock"
 run = "uv sync"
 
-["lint:python"]
-description = "ruff check + ruff format --check"
-run = ["ruff check", "ruff format --check"]
+# ty reads the types of the dependencies from the project's virtualenv: `uv run` points it there
+# (without it ty follows a VIRTUAL_ENV inherited from the caller).
+["lint:py"]
+description = "ruff check, ruff format --check, ty check src"
+depends = ["install:py"]
+run = ["ruff check", "ruff format --check", "uv run ty check src"]
 
-["fmt:python"]
-description = "Fix lint findings and format with ruff"
-run = ["ruff check --fix", "ruff format"]
+["fmt:py"]
+description = "Format with ruff, then fix lint findings"
+run = ["ruff format", "ruff check --fix"]
 
-["test:python"]
-description = "Run pytest in the project virtualenv"
-depends = ["install:python"]
-run = "uv run --no-sync pytest"
-
-["build:python"]
-description = "Build sdist and wheel into dist/"
-run = "uv build"
+# tests/container is the boundary suite (test:container): not here.
+["test:py"]
+description = "Unit and architecture tests, report .tdd/junit.xml"
+depends = ["install:py"]
+run = "uv run pytest -q tests/unit tests/architecture --junitxml=.tdd/junit.xml"

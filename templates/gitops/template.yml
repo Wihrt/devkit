@@ -1,0 +1,62 @@
+# devkit · gitops — one job running `mise run deploy:gitops`, the same command as
+# locally with the same variables. Include it after `publish`, in a stage after it:
+#
+#   stages: [test, publish, deploy]
+#   include:
+#     - component: gitlab.com/wihrt/devkit/gitops@<version>
+#
+# Runs on a tag X.Y.Z only: the tag is written at GITOPS_KEY in GITOPS_FILE of the GitOps
+# repository (GITOPS_REPO and GITOPS_BRANCH, set in the project's mise.toml) and the commit
+# is pushed straight to that branch. Create the masked CI/CD variable GITOPS_TOKEN, a token
+# allowed to push to that repository: the job reads it from the project's variables.
+spec:
+  description: Write the release tag into a GitOps repository and push it, on a tag
+  inputs:
+    job_prefix:
+      default: gitops
+      description: Prefix of every job name. Change it when the component is included twice (monorepo), otherwise jobs silently overwrite each other.
+    root_dir:
+      default: "."
+      description: Directory holding the project's mise.toml, relative to the repository root.
+    git_auth:
+      default: job_token
+      options: [job_token, none]
+      description: >-
+        How mise authenticates git:: includes hosted on this GitLab instance
+        (see the check component).
+    image:
+      # renovate: datasource=docker depName=jdxcode/mise
+      default: jdxcode/mise:2026.11.10-debian
+      description: Image providing mise, git and curl. Tools themselves come from mise.toml.
+    stage:
+      default: deploy
+---
+"$[[ inputs.job_prefix ]]-deploy":
+  image: $[[ inputs.image ]]
+  stage: $[[ inputs.stage ]]
+  variables:
+    MISE_DATA_DIR: $CI_PROJECT_DIR/.mise/data
+    MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
+    MISE_TRUSTED_CONFIG_PATHS: $CI_PROJECT_DIR
+    MISE_YES: "1"
+    VERSION: $CI_COMMIT_TAG
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+$/'
+  cache:
+    key:
+      prefix: mise
+      files:
+        - $[[ inputs.root_dir ]]/mise.toml
+        - $[[ inputs.root_dir ]]/mise.lock
+    paths:
+      - .mise/
+  before_script:
+    - |
+      if [ "$[[ inputs.git_auth ]]" = job_token ]; then
+        git config --global url."https://${DEVKIT_GIT_USER:-gitlab-ci-token}:${DEVKIT_GIT_TOKEN:-$CI_JOB_TOKEN}@${CI_SERVER_FQDN}/".insteadOf "https://${CI_SERVER_FQDN}/"
+      fi
+    - cd "$[[ inputs.root_dir ]]"
+    - mise install
+  # GITOPS_TOKEN is the project's masked CI/CD variable.
+  script:
+    - mise run deploy:gitops

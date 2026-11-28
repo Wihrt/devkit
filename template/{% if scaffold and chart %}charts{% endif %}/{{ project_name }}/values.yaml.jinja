@@ -1,0 +1,38 @@
+# -- Number of pods
+replicaCount: 1
+
+# -- Overrides the name label (defaults to the release name)
+nameOverride: ""
+# -- Overrides the name of every object (defaults to the name label)
+fullnameOverride: ""
+
+image:
+{%- if stack != 'none' and not image_registry.startswith('$') %}
+  # -- Image repository
+  repository: {{ image_registry }}
+{%- else %}
+  # -- Image repository: replace it with the one your image is published to
+  repository: registry.example.com/{{ project_name }}
+{%- endif %}
+  # -- Image tag, empty means the chart appVersion
+  tag: ""
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+
+# -- Port the application listens on (environment variable PORT)
+port: 8080
+
+# -- Greeting the application answers on GET /hello (environment variable GREETING)
+greeting: "Hello, World!"
+
+service:
+  # -- Service port
+  port: 80
+
+# -- Pod resources
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 64Mi

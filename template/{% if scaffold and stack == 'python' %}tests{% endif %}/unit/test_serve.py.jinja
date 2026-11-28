@@ -1,0 +1,17 @@
+from typing import Any
+
+from {{ python_package }}.serve import main
+
+
+def test_main_serves_the_application_on_all_interfaces_at_PORT() -> None:
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    def run(*args: Any, **kwargs: Any) -> None:
+        calls.append((args, kwargs))
+
+    main({"GREETING": "hi", "PORT": "9090"}, run)
+
+    assert len(calls) == 1
+    (args, kwargs) = calls[0]
+    assert len(args) == 1
+    assert kwargs == {"host": "0.0.0.0", "port": 9090, "access_log": False}

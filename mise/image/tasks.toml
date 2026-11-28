@@ -1,0 +1,56 @@
+#:schema https://mise.jdx.dev/schema/mise-task.json
+# devkit · image tasks. They read explicit variables, never $CI.
+# IMAGE_REPOSITORY: image repository, no tag. VERSION: the tag.
+# IMAGE_REPOSITORY starts with the registry host (for Docker Hub write docker.io/org/app).
+# REGISTRY_USERNAME / REGISTRY_PASSWORD: registry login for publish:image, skipped when unset.
+
+["lint:docker"]
+description = "hadolint (no-op without a Dockerfile)"
+run = '''
+[ -f Dockerfile ] || { echo 'no Dockerfile, skipping'; exit 0; }
+hadolint Dockerfile
+'''
+
+["lint:compose"]
+description = "docker compose config --quiet (no-op without a compose.yaml)"
+run = '''
+[ -f compose.yaml ] || { echo 'no compose.yaml, skipping'; exit 0; }
+docker compose config --quiet
+'''
+
+["build:image"]
+description = "Build the image $IMAGE_REPOSITORY:$VERSION into the local Docker"
+run = '''
+set -eu
+: "${IMAGE_REPOSITORY:?IMAGE_REPOSITORY is required: the image repository, without tag}"
+: "${VERSION:?VERSION is required: the image tag}"
+docker buildx build -t "$IMAGE_REPOSITORY:$VERSION" --load .
+'''
+
+["scan:image"]
+description = "trivy: fail on a fixable HIGH or CRITICAL vulnerability in $IMAGE_REPOSITORY:$VERSION"
+run = '''
+set -eu
+: "${IMAGE_REPOSITORY:?IMAGE_REPOSITORY is required: the image repository, without tag}"
+: "${VERSION:?VERSION is required: the image tag}"
+trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE_REPOSITORY:$VERSION"
+'''
+
+["publish:image"]
+description = "Build, then push $IMAGE_REPOSITORY:$VERSION (docker login first when REGISTRY_USERNAME and REGISTRY_PASSWORD are set)"
+depends = ["build:image"]
+run = '''
+set -eu
+: "${IMAGE_REPOSITORY:?IMAGE_REPOSITORY is required: the image repository, without tag}"
+: "${VERSION:?VERSION is required: the image tag}"
+# IMAGE_REPOSITORY starts with the registry host (Docker Hub: docker.io/org/app).
+case "${IMAGE_REPOSITORY%%/*}" in
+  *.* | *:* | localhost) ;;
+  *) echo "IMAGE_REPOSITORY must start with the registry host (for Docker Hub: docker.io/org/app), got: $IMAGE_REPOSITORY" >&2; exit 1 ;;
+esac
+if [ -n "${REGISTRY_USERNAME:-}" ] && [ -n "${REGISTRY_PASSWORD:-}" ]; then
+  printf '%s' "$REGISTRY_PASSWORD" \
+    | docker login "${IMAGE_REPOSITORY%%/*}" --username "$REGISTRY_USERNAME" --password-stdin
+fi
+docker push "$IMAGE_REPOSITORY:$VERSION"
+'''

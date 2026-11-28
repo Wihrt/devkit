@@ -2,5 +2,8 @@
 # devkit · go
 
 [tools]
-go = "1.27.2"
-golangci-lint = "2.14.0"
+go = "1.27.4"
+golangci-lint = "2.15.0"
+gotestsum = "1.13.0"
+"github:go-gremlins/gremlins" = "0.6.0"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.10.0"  # not in the mise registry

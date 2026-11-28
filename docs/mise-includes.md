@@ -1,7 +1,8 @@
 # mise includes — what was checked
 
 Verified with mise 2026.10.9 against a local git server, and against the mise
-and Renovate sources. These are the constraints devkit's layout is built on.
+and Renovate sources; devkit now pins mise 2026.11.10 and its acceptance tests
+exercise the includes, but this page was not re-verified line by line against it. These are the constraints devkit's layout is built on.
 
 ## Two include mechanisms, two files per brick
 
@@ -25,9 +26,13 @@ Consequences:
   `mise-tasks` is listed explicitly (a missing directory is fine).
 - A wildcard dependency matching no task is an error (`depends = ["test:*"]`
   with no `test:` task), so the generated `mise.toml` only declares the
-  aggregates its stacks can fill.
+  aggregates its stack and chart can fill (`lint` and `check = ["lint"]` when there is neither).
+- A `*` wildcard stops at a colon: `mutation:*` does not match `mutation:helm:<chart>`, so the `mutation` aggregate depends on `mutation:**`.
 - `run` strings are Tera templates: bash `${#array[@]}` opens a Tera comment and breaks the task, and Go templates (kubeconform's
   `{{.Group}}`) must sit inside `{% raw %}…{% endraw %}`.
+- A project rendered with a local `devkit_local_path` (acceptance tests) uses
+  absolute paths in both `include` and `task_config.includes`; the behaviour is
+  the same as with `git::`, minus the clone.
 - Remote task repos are cached in `MISE_CACHE_DIR/remote-git-tasks-cache`;
   always pin a tag or commit.
 
@@ -54,5 +59,5 @@ mise fetches `git::` includes with a built-in git client (gitoxide), not the
 - the cached clone keeps the original URL: the token is not written to
   `MISE_CACHE_DIR`, which CI caches between jobs.
 
-The GitLab components rely on the `insteadOf` form with `CI_JOB_TOKEN` (or
-`DEVKIT_GIT_TOKEN`); the GitHub workflows with an optional `git-token` secret.
+The GitLab component (`check`) relies on the `insteadOf` form with `CI_JOB_TOKEN` (or
+`DEVKIT_GIT_TOKEN`); the GitHub workflow (`check.yml`) with an optional `git-token` secret.

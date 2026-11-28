@@ -1,18 +1,40 @@
 #:schema https://mise.jdx.dev/schema/mise-task.json
 # devkit · base tasks. Tools come from mise/base/mise.toml (top-level include).
 
-["lint:prek"]
-description = "Run every pre-commit hook (prek) against all files"
-run = "prek run --all-files --show-diff-on-failure"
-
-["lint:secrets"]
-description = "Scan the whole git history for leaked secrets (gitleaks)"
-run = "gitleaks git --no-banner --redact"
-
-["setup:hooks"]
+[setup]
 description = "Install the git hooks (also done by the mise `enter` hook)"
 run = "prek install"
 
+["lint:secrets"]
+description = "Scan the tree for secrets"
+run = "gitleaks git --no-banner --redact"  # git history only: `dir` scans ignored .venv/, node_modules/
+
+["lint:typos"]
+description = "Spell-check the tree"
+run = "typos"
+
+["lint:editorconfig"]
+description = "Check files against .editorconfig"
+run = "editorconfig-checker"
+
+["lint:renovate"]
+description = "Validate the Renovate config"
+run = "npx --yes --package renovate@${RENOVATE_VERSION} -- renovate-config-validator --strict"
+
 ["lint:actions"]
 description = "Lint GitHub Actions workflows (no-op without .github/workflows)"
-run = "[ -d .github/workflows ] && actionlint || echo 'no .github/workflows, skipping'"
+# zizmor runs its online audits when GITHUB_TOKEN (or GH_TOKEN) is set, and offline
+# with a warning when it is not. If the token is set but api.github.com is unreachable,
+# zizmor fails: set ZIZMOR_OFFLINE=true to force offline mode explicitly.
+run = '''
+[ -d .github/workflows ] || { echo 'no .github/workflows, skipping'; exit 0; }
+actionlint
+zizmor .github/workflows
+'''
+
+# hook:* tasks are called only by hooks, never by lint/check (they need their argument).
+# prek passes the commit message file as the first argument of the hook entry.
+["hook:commit-msg"]
+description = "Check a commit message with cocogitto (commit-msg hook only)"
+usage = 'arg "<file>"'
+run = 'cog verify --file "$usage_file"'

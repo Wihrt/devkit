@@ -1,0 +1,65 @@
+# devkit · gitops — reusable workflow. GitHub only orchestrates: the step runs
+# `mise run deploy:gitops`, exactly what you run locally with the same variables.
+#
+# Runs on a tag X.Y.Z only: it writes the tag at GITOPS_KEY in GITOPS_FILE of the GitOps
+# repository (GITOPS_REPO, GITOPS_BRANCH, set in the project's mise.toml) and pushes the
+# commit straight to that branch. Call it after `publish`:
+#
+#   jobs:
+#     gitops:
+#       needs: publish
+#       uses: Wihrt/devkit/.github/workflows/gitops.yml@<version>
+#       secrets:
+#         gitops-token: ${{ secrets.GITOPS_TOKEN }}
+name: devkit-gitops
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory holding the project's mise.toml
+        type: string
+        default: "."
+    secrets:
+      gitops-token:
+        description: Token allowed to push to the GitOps repository (contents write on it)
+        required: true
+      git-token:
+        description: Token able to read private repositories read by mise git includes (devkit fork, private task repos)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  gitops:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # mise clones its git:: includes itself; github.token only reads this repository.
+      - name: Credentials for private mise git includes
+        env:
+          GIT_TOKEN: ${{ secrets.git-token }}
+        run: '[ -z "$GIT_TOKEN" ] || git config --global url."https://x-access-token:${GIT_TOKEN}@github.com/".insteadOf "https://github.com/"'
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.11.10
+          working_directory: ${{ inputs.working-directory }}
+          # authenticated downloads of the tools: no GitHub rate limit
+          github_token: ${{ github.token }}
+      - name: Update the GitOps repository
+        env:
+          VERSION: ${{ github.ref_name }}
+          GITOPS_TOKEN: ${{ secrets.gitops-token }}
+        run: mise run deploy:gitops

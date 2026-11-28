@@ -1,0 +1,12 @@
+# Only the boundary tests pass this file, next to compose.yaml: it instruments the product
+# and mounts the directory the product writes its coverage to (`mise run test:container`
+# creates it with chmod 0777 before the product starts).
+services:
+  app:
+    build:
+      args:
+        GO_COVER_FLAGS: "-cover -coverpkg=./..."
+    environment:
+      GOCOVERDIR: /cover
+    volumes:
+      - ./.tdd/cover-raw/service:/cover

@@ -1,0 +1,81 @@
+# devkit · check — one job running `mise run check`, the same command as locally,
+# then the conventional-commit check on a merge request.
+#
+#   include:
+#     - component: gitlab.com/wihrt/devkit/check@<version>
+spec:
+  description: Run `mise run check` (lint, test, mutation) and check commit messages on merge requests
+  inputs:
+    job_prefix:
+      default: check
+      description: Prefix of every job name. Change it when the component is included twice (monorepo), otherwise jobs silently overwrite each other.
+    root_dir:
+      default: "."
+      description: Directory holding the project's mise.toml, relative to the repository root.
+    git_auth:
+      default: job_token
+      options: [job_token, none]
+      description: >-
+        How mise authenticates git:: includes hosted on this GitLab instance.
+        job_token: CI_JOB_TOKEN, or DEVKIT_GIT_TOKEN (read_repository) when that
+        variable is set — the included project must list this project or its
+        group under Settings > CI/CD > Job token permissions. none: anonymous
+        (public repositories; a job token outside the allowlist is rejected even
+        for public projects).
+    image:
+      # renovate: datasource=docker depName=jdxcode/mise
+      default: jdxcode/mise:2026.11.10-debian
+      description: Image providing mise, git and curl. Tools themselves come from mise.toml.
+    stage:
+      default: test
+---
+"$[[ inputs.job_prefix ]]":
+  image: $[[ inputs.image ]]
+  stage: $[[ inputs.stage ]]
+  # UNVERIFIED: Docker-in-Docker, for the tasks that build or run containers
+  # (boundary tests, image build). The mise image has no docker client: a task
+  # needing one must install it through mise.toml. Not yet tried on a runner.
+  services:
+    # renovate: datasource=docker depName=docker
+    - docker:29.10.1-dind
+  variables:
+    # CI refuses a stale uv.lock instead of silently re-resolving it
+    UV_LOCKED: "1"
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    # the whole history: gitleaks scans it, mutation and cog compare with the target branch
+    GIT_DEPTH: "0"
+    # Everything mise downloads lives under .mise/, which is cached between jobs.
+    MISE_DATA_DIR: $CI_PROJECT_DIR/.mise/data
+    MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
+    MISE_TRUSTED_CONFIG_PATHS: $CI_PROJECT_DIR
+    MISE_YES: "1"
+    # Provide GITHUB_TOKEN as a masked CI/CD variable to avoid GitHub API rate limits.
+  cache:
+    key:
+      prefix: mise
+      files:
+        - $[[ inputs.root_dir ]]/mise.toml
+        - $[[ inputs.root_dir ]]/mise.lock
+    paths:
+      - .mise/
+  before_script:
+    # mise clones its git:: includes itself: give it an identity for this
+    # instance (private devkit mirror, private task repos). See git_auth.
+    - |
+      if [ "$[[ inputs.git_auth ]]" = job_token ]; then
+        git config --global url."https://${DEVKIT_GIT_USER:-gitlab-ci-token}:${DEVKIT_GIT_TOKEN:-$CI_JOB_TOKEN}@${CI_SERVER_FQDN}/".insteadOf "https://${CI_SERVER_FQDN}/"
+      fi
+    - cd "$[[ inputs.root_dir ]]"
+    - mise install
+  script:
+    - |
+      target="${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-$CI_DEFAULT_BRANCH}"
+      git fetch origin "$target"
+      export MUTATION_BASE="origin/$target"
+      mise run check
+    - |
+      if [ -n "${CI_MERGE_REQUEST_IID:-}" ]; then
+        b=$(git rev-list --reverse "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME..HEAD" | head -1)
+        [ -z "$b" ] || mise exec -- cog check "$b..HEAD"
+      fi

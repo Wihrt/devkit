@@ -1,0 +1,19 @@
+// Package app holds the use cases. It knows the domain, never a technology.
+package app
+
+import "{{ go_module }}/internal/domain"
+
+// Greeter is the use case "greet".
+type Greeter struct {
+	greeting domain.Greeting
+}
+
+// NewGreeter returns a Greeter that greets with greeting.
+func NewGreeter(greeting domain.Greeting) *Greeter {
+	return &Greeter{greeting: greeting}
+}
+
+// Greet returns the greeting.
+func (g *Greeter) Greet() domain.Greeting {
+	return g.greeting
+}

@@ -1,0 +1,33 @@
+# golangci-lint v2 — https://golangci-lint.run/docs/configuration/file/
+version: "2"
+
+run:
+  build-tags: [container]  # lint the boundary tests too
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - forbidigo
+    - gocritic
+    - gosec
+    - misspell
+    - noctx
+    - revive
+    - sqlclosecheck
+  settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^exec\..*$
+          msg: domain must not run processes; put it behind an adapter
+  exclusions:
+    rules:
+      - path-except: internal/domain/
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports

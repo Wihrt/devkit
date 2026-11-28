@@ -1,0 +1,4 @@
+# typos config. typos targets code identifiers.
+[files]
+# French documents (typos checks English only)
+extend-exclude = ["docs/adr/", "docs/superpowers/"]

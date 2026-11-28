@@ -1,0 +1,23 @@
+"""The composition root: the only place that reads the environment and assembles the service."""
+
+import logging
+import sys
+from collections.abc import Mapping
+
+from fastapi import FastAPI
+
+from {{ python_package }}.app.greeter import Greeter
+from {{ python_package }}.domain.greeting import EmptyGreeting, Greeting
+from {{ python_package }}.entrypoints.api import create_app
+
+
+def compose(environ: Mapping[str, str]) -> tuple[FastAPI, int]:
+    """Return the application and the port it listens on, or stop naming the faulty variable."""
+    try:
+        greeting = Greeting(environ.get("GREETING", ""))
+    except EmptyGreeting as err:
+        raise SystemExit(f"GREETING: {err}") from err
+    logger = logging.Logger("{{ python_package }}")  # not registered: one per call, no shared handlers
+    logger.addHandler(logging.StreamHandler(sys.stdout))
+    logger.setLevel(logging.INFO)
+    return create_app(Greeter(greeting), logger), int(environ["PORT"])

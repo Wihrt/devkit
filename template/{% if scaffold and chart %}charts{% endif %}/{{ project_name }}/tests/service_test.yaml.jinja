@@ -1,0 +1,48 @@
+suite: service
+templates:
+  - service.yaml
+release:
+  name: demo
+tests:
+  - it: exposes the application on port 80 by the name of the container port
+    asserts:
+      - isKind:
+          of: Service
+      - isAPIVersion:
+          of: v1
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+
+  - it: takes its port from the values
+    set:
+      service.port: 8081
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 8081
+
+  - it: selects the pods of the release
+    asserts:
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: demo
+            app.kubernetes.io/instance: demo
+
+  - it: is named and labeled like the deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: demo
+      - equal:
+          path: metadata.labels
+          value:
+            app.kubernetes.io/name: demo
+            app.kubernetes.io/instance: demo
+            helm.sh/chart: {{ project_name }}-0.1.0
+            app.kubernetes.io/version: "0.1.0"
+            app.kubernetes.io/managed-by: Helm

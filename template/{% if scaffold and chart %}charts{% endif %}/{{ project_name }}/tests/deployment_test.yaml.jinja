@@ -1,0 +1,205 @@
+suite: deployment
+templates:
+  - deployment.yaml
+release:
+  name: demo
+tests:
+  - it: runs one replica by default
+    asserts:
+      - isKind:
+          of: Deployment
+      - isAPIVersion:
+          of: apps/v1
+      - equal:
+          path: spec.replicas
+          value: 1
+
+  - it: runs as many replicas as asked
+    set:
+      replicaCount: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  - it: selects its pods by name and instance
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: demo
+            app.kubernetes.io/instance: demo
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/name: demo
+            app.kubernetes.io/instance: demo
+            helm.sh/chart: {{ project_name }}-0.1.0
+            app.kubernetes.io/version: "0.1.0"
+            app.kubernetes.io/managed-by: Helm
+
+  - it: labels the object like its pods
+    asserts:
+      - equal:
+          path: metadata.labels
+          value:
+            app.kubernetes.io/name: demo
+            app.kubernetes.io/instance: demo
+            helm.sh/chart: {{ project_name }}-0.1.0
+            app.kubernetes.io/version: "0.1.0"
+            app.kubernetes.io/managed-by: Helm
+
+  - it: names the objects after the release
+    asserts:
+      - equal:
+          path: metadata.name
+          value: demo
+
+  - it: lets nameOverride change the name label only
+    set:
+      nameOverride: other
+    asserts:
+      - equal:
+          path: metadata.name
+          value: other
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: other
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/instance"]
+          value: demo
+
+  - it: lets fullnameOverride name the objects
+    set:
+      fullnameOverride: whole
+    asserts:
+      - equal:
+          path: metadata.name
+          value: whole
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: demo
+
+  - it: truncates the object name to 63 characters and drops a trailing dash
+    set:
+      fullnameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbb
+    asserts:
+      - equal:
+          path: metadata.name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: truncates the name label to 63 characters and drops a trailing dash
+    set:
+      nameOverride: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbb
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/name"]
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  - it: runs the pod as a non-root user with the runtime default seccomp profile
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: locks the container down (restricted Pod Security Standard)
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+
+  - it: passes PORT and GREETING to the application
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PORT
+              value: "8080"
+            - name: GREETING
+              value: Hello, World!
+
+  - it: takes PORT and GREETING from the values and listens on that port
+    set:
+      port: 9090
+      greeting: Bonjour
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PORT
+              value: "9090"
+            - name: GREETING
+              value: Bonjour
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: http
+              containerPort: 9090
+
+  - it: probes GET /hello on the http port
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /hello
+              port: http
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /hello
+              port: http
+
+  - it: declares resource requests and limits from the values
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+
+  - it: takes the resources from the values
+    set:
+      resources:
+        requests:
+          cpu: 1
+          memory: 1Gi
+        limits:
+          cpu: 2
+          memory: 2Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 1
+              memory: 1Gi
+            limits:
+              cpu: 2
+              memory: 2Gi
+
+  - it: names the container after the app
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: demo
+
+  - it: pulls the image only when absent, unless told otherwise
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent

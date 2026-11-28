@@ -1,0 +1,7 @@
+#:schema https://mise.jdx.dev/schema/mise.json
+# devkit · image — a project that ships a container image. Docker itself is not a
+# mise tool: the tasks call the `docker` of the workstation or the runner.
+
+[tools]
+hadolint = "2.15.1"
+trivy = "0.76.2"

@@ -1,0 +1,13 @@
+package app_test
+
+import (
+	"testing"
+
+	"{{ go_module }}/internal/app"
+)
+
+func TestGreeter_Greet(t *testing.T) {
+	if got := app.NewGreeter("Hello, World!").Greet(); got != "Hello, World!" {
+		t.Errorf("Greet() = %q, want %q", got, "Hello, World!")
+	}
+}
