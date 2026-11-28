@@ -13,27 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # devkit lints itself with its own reusable workflow, from the working tree.
-  base:
-    uses: ./.github/workflows/base.yml
-
-  # Render the Copier template per stack and run lint/test/build in the result,
-  # against the bricks of the commit under test.
-  template:
+  check:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        stacks: ["", python, go, helm, "python,go,helm"]
     env:
-      DEVKIT_REPO: https://github.com/${{ github.repository }}.git
-      DEVKIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-      - uses: jdx/mise-action@v5
-        with:
-          # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.10.9
-      - run: mise run test:template "${{ matrix.stacks }}"
+          persist-credentials: false
+      - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+      - name: Check
+        env:
+          MUTATION_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+        run: mise run check
+      - name: Conventional commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch origin "$BASE_REF"
+          b=$(git rev-list --reverse "origin/$BASE_REF..HEAD" | head -1)
+          [ -z "$b" ] || mise exec -- cog check "$b..HEAD"

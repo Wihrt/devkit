@@ -1,0 +1,3 @@
+{
+  "Exclude": ["^template/.*main(_test)?\\.go"]
+}

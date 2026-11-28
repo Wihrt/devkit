@@ -2,3 +2,6 @@ mise.local.toml
 .mise/
 dist/
 __pycache__/
+.tdd/
+.superpowers/
+.venv/

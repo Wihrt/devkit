@@ -56,7 +56,7 @@ spec:
   extends: ".$[[ inputs.job_prefix ]]:mise"
   stage: $[[ inputs.stage ]]
   script:
-    - mise run lint:prek
+    - mise exec -- prek run --all-files --show-diff-on-failure
 
 "$[[ inputs.job_prefix ]]:secrets":
   extends: ".$[[ inputs.job_prefix ]]:mise"

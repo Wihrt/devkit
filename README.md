@@ -54,13 +54,13 @@ reference (mise includes, components, workflows) to the new tag.
 | skeleton (optional) | `pyproject.toml` + `src/` + `tests/`, `go.mod` + `main.go`, `charts/<name>/` |
 
 Git hooks install themselves: the base brick declares a mise `enter` hook
-running `prek install` (or run `mise run setup:hooks`).
+running `prek install` (or run `mise run setup`).
 
 ## Tasks
 
 | Brick | Tasks | Tools (pinned) |
 |---|---|---|
-| base | `lint:prek`, `lint:secrets`, `lint:actions`, `setup:hooks` | prek, gitleaks, actionlint |
+| base | `setup`, `lint:secrets`, `lint:typos`, `lint:editorconfig`, `lint:renovate`, `lint:actions`, `hook:commit-msg` | prek, gitleaks, cocogitto, typos, editorconfig-checker, node, jq, actionlint, zizmor |
 | python | `install:python`, `lint:python`, `fmt:python`, `test:python`, `build:python` | uv, ruff (uv brings Python) |
 | go | `lint:go`, `fmt:go`, `test:go`, `build:go` | go, golangci-lint |
 | helm | `deps:helm`, `lint:helm`, `test:helm` (helm template → kubeconform), `docs:helm`, `build:helm`, `publish:helm` | helm, kubeconform, helm-docs |
@@ -226,13 +226,10 @@ self-managed GitLab gets its own mirror the same way.
 
 ```sh
 mise install
-mise run lint
-mise run test:template python,go,helm   # render + lint/test/build the result
+mise run check   # lint + test:template (acceptance tests of the Copier template)
 ```
 
-`test:template` includes the bricks by `git::` URL, so it tests a pushed
-commit (`DEVKIT_REF`, default `HEAD`; `DEVKIT_REPO` to point elsewhere). CI
-runs it for every stack.
+`mise run check` is also what CI runs, plus `cog check` on pull requests.
 
 Further notes: [docs/mise-includes.md](docs/mise-includes.md) records how mise
 includes actually behave, checked against mise 2026.10.

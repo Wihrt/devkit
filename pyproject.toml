@@ -1,0 +1,9 @@
+[project]
+name = "devkit"
+version = "0.0.0"
+description = "Test tooling of DevKit (acceptance tests of the Copier template)"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest", "pyyaml"]
