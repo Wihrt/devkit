@@ -1,6 +1,6 @@
 #:schema https://mise.jdx.dev/schema/mise-task.json
 # devkit · python tasks.
-# CI sets UV_LOCKED=1, so a uv.lock out of date with pyproject.toml fails the
+# The check workflow and component set UV_LOCKED=1, so a uv.lock out of date with pyproject.toml fails the
 # job instead of being silently rewritten.
 
 ["install:py"]
@@ -21,4 +21,5 @@ run = ["ruff format", "ruff check --fix"]
 # tests/container is the boundary suite (test:container): not here.
 ["test:py"]
 description = "Unit and architecture tests, report .tdd/junit.xml"
+depends = ["install:py"]
 run = "uv run pytest -q tests/unit tests/architecture --junitxml=.tdd/junit.xml"

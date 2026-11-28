@@ -6,6 +6,13 @@
   },
   "packageRules": [
     {
+      "description": "The python image stays on 3.13: the distroless final image ships python3.13 and the builder installs into its dist-packages",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["minor", "major"],
+      "enabled": false
+    },
+    {
       "description": "Dev dependencies (pytest & co.) in one weekly PR",
       "matchManagers": ["pep621"],
       "matchDepTypes": ["dependency-groups"],

@@ -13,7 +13,7 @@
 {%- set go_service = scaffold and stack == 'go' %}
 {%- set py_service = scaffold and stack == 'python' %}
 {%- set helm_service = scaffold and chart %}
-{%- set has_mutation = stack == 'go' or py_service or helm_service %}
+{%- set has_mutation = stack in ['go', 'python'] or helm_service %}
 {%- macro source(brick, file) -%}
 {%- if devkit_local_path -%}
 {{ devkit_local_path }}/mise/{{ brick }}/{{ file }}
@@ -148,6 +148,12 @@ chmod 0777 .tdd/cover/raw
 uv run pytest -q tests/container --junitxml=.tdd/container.xml
 '''
 
+[tasks.dev]
+description = "Run the service with Docker Compose, rebuilt when the code changes"
+run = "docker compose up --build --watch"
+{%- endif %}
+{%- if stack == 'python' %}
+
 # Mutates the Python files changed since MUTATION_BASE, or all of them with MUTATION_FULL=1 or
 # without a base (a fresh project has no origin). The verdict is the jq on the report, never the
 # exit code of pytest.
@@ -169,10 +175,6 @@ fi
 uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
 jq -e --argjson least "$least" '.summary.survived == 0 and .summary.error == 0 and .summary.total >= $least' "$report"
 '''
-
-[tasks.dev]
-description = "Run the service with Docker Compose, rebuilt when the code changes"
-run = "docker compose up --build --watch"
 {%- endif %}
 {%- if helm_service %}
 

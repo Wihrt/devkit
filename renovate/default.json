@@ -36,6 +36,13 @@
   ],
   "packageRules": [
     {
+      "description": "Generated projects reference devkit by tag (zizmor ref-pin policy): never pin those references to a sha",
+      "matchPackageNames": [
+        "/wihrt\\/devkit/i"
+      ],
+      "pinDigests": false
+    },
+    {
       "description": "Everything devkit ships moves together: mise includes, task includes, GitLab components, GitHub workflows",
       "matchPackageNames": [
         "/wihrt\\/devkit/i"

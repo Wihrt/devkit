@@ -6,7 +6,7 @@ include = ["mise/base/mise.toml"]
 [tools]
 copier = "9.19.1"
 go = "1.27.4"  # builds the harness
-uv = "0.13.0"
+uv = "0.13.10"
 # The harness of Wihrt/mise, pinned to a commit (public repository).
 "go:github.com/Wihrt/mise/harness/cmd/harness" = "a2798c38ecce5f4fea8261425b09e166ea434601"
 

@@ -35,10 +35,16 @@ stack:
     Python: python
     None: none
 
+scaffold:
+  type: bool
+  help: Generate a minimal working skeleton (Go service, pyproject/src/tests, a chart)? Say no on an existing project.
+  default: true
+
 chart:
   type: bool
   help: Does the project ship a Helm chart?
-  default: "{{ stack != 'none' }}"
+  # An existing project (no scaffold) has no chart unless it says so.
+  default: "{{ stack != 'none' and scaffold }}"
 
 ci:
   type: str
@@ -58,12 +64,16 @@ image_registry:
   type: str
   help: Image repository, without tag
   default: "{{ 'ghcr.io/' ~ (github_owner | lower) ~ '/' ~ project_name if ci == 'github' else '$CI_REGISTRY_IMAGE' }}"
+  validator: >-
+    {% if not (image_registry | trim) %}the image repository is required{% elif image_registry | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% endif %}
   when: "{{ stack != 'none' }}"
 
 chart_registry:
   type: str
   help: OCI registry the chart is published to
   default: "{{ 'oci://ghcr.io/' ~ (github_owner | lower) ~ '/charts' if ci == 'github' else 'oci://$CI_REGISTRY_IMAGE/charts' }}"
+  validator: >-
+    {% if not (chart_registry | trim) %}the chart registry is required{% elif chart_registry | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% endif %}
   when: "{{ chart }}"
 
 gitops:
@@ -96,18 +106,15 @@ gitops_branch:
   type: str
   help: Branch of the GitOps repository
   default: main
+  validator: >-
+    {% if not (gitops_branch | trim) %}the branch is required{% elif gitops_branch | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% endif %}
   when: "{{ gitops }}"
-
-scaffold:
-  type: bool
-  help: Generate a minimal working skeleton (Go service, pyproject/src/tests, a chart)? Say no on an existing project.
-  default: true
 
 python_package:
   type: str
-  help: Python import package name
+  help: Python import package name (the one under src/, which mutation:py mutates)
   default: "{{ project_name | replace('-', '_') }}"
-  when: "{{ scaffold and stack == 'python' }}"
+  when: "{{ stack == 'python' }}"
 
 go_module:
   type: str

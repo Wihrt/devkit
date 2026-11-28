@@ -14,4 +14,5 @@ CHARTS_DIR = "charts"
 HELM_DIST_DIR = "dist/charts"
 # The helm-unittest plugin lives in the repository (gitignored), not in the user's helm home.
 HELM_PLUGINS = "{{config_root}}/.helm/plugins"
+# renovate: datasource=github-releases depName=helm-unittest/helm-unittest
 HELM_UNITTEST_VERSION = "1.2.1"

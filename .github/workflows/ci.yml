@@ -30,6 +30,8 @@ jobs:
         env:
           # lets zizmor run its online audits (lint:actions) and mise fetch tools without rate limits
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # a pull request's HEAD is a merge commit no branch carries: render the PR head
+          DEVKIT_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: mise run check
       - name: Conventional commits
         if: github.event_name == 'pull_request'
