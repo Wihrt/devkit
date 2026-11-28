@@ -1,6 +1,13 @@
 """Acceptance: GitOps deployment (GIT-001 to GIT-003) against a local bare git repository."""
 
+import base64
+import gzip
+import http.server
+import os
+import shutil
+import ssl
 import subprocess
+import threading
 from pathlib import Path
 
 import pytest
@@ -125,11 +132,207 @@ def test_GIT003_absent_key_stops_the_deployment(project, gitops_repo):
     assert _file_on_main(gitops_repo) == before
 
 
-def test_token_absent_from_outputs_and_commit(project, gitops_repo):
-    token = "s3cr3t-jeton-de-test"
-    done = _deploy(project, gitops_repo, GITOPS_TOKEN=token)
-    assert done.returncode == 0, done.stdout + done.stderr
-    assert _commit_count(gitops_repo) == 2  # the scenario really committed
-    assert token not in done.stdout + done.stderr
-    assert token not in _git("--git-dir", str(gitops_repo), "show", "main")
-    assert token not in (gitops_repo / "config").read_text()
+TOKEN = "s3cr3t-jeton-de-test"
+AMBIENT_TOKEN = "WRONG-ambient-token"
+
+
+def _cgi_handler(root: Path, token: str):
+    """Smart-HTTP git server: ``git http-backend`` behind HTTP Basic auth."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _body(self) -> bytes:
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                data = b""
+                while True:
+                    size = int(self.rfile.readline().strip() or b"0", 16)
+                    if size == 0:
+                        self.rfile.readline()
+                        break
+                    data += self.rfile.read(size)
+                    self.rfile.readline()
+            else:
+                data = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if self.headers.get("Content-Encoding") == "gzip":
+                data = gzip.decompress(data)
+            return data
+
+        def _authorized(self) -> bool:
+            header = self.headers.get("Authorization", "")
+            if not header.startswith("Basic "):
+                return False
+            try:
+                _, _, password = base64.b64decode(header[6:]).decode().partition(":")
+            except ValueError:
+                return False
+            return password == token
+
+        def _serve(self):
+            body = self._body()
+            if not self._authorized():
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="git"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            path, _, query = self.path.partition("?")
+            env = {
+                "PATH": os.environ["PATH"],
+                "GIT_HTTP_EXPORT_ALL": "1",
+                "GIT_PROJECT_ROOT": str(root),
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "REQUEST_METHOD": self.command,
+                "PATH_INFO": path,
+                "QUERY_STRING": query,
+                "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+                "CONTENT_LENGTH": str(len(body)),
+                "REMOTE_USER": "x-access-token",
+                "REMOTE_ADDR": "127.0.0.1",
+            }
+            done = subprocess.run(
+                ["git", "http-backend"],
+                input=body,
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+            head, _, payload = done.stdout.partition(b"\r\n\r\n")
+            status, headers = 200, []
+            for line in head.decode().split("\r\n"):
+                name, _, value = line.partition(":")
+                if name.lower() == "status":
+                    status = int(value.split()[0])
+                elif name:
+                    headers.append((name, value.strip()))
+            self.send_response(status)
+            for name, value in headers:
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        do_GET = do_POST = _serve
+
+    return Handler
+
+
+@pytest.fixture
+def https_git_server(tmp_path, gitops_repo):
+    """A local HTTPS git server for ``gitops_repo``.
+
+    Yields ``(url, ca_file)``; the server needs the token as Basic password.
+    """
+    assert shutil.which("openssl"), "openssl is required"
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(key), "-out", str(cert), "-days", "1",
+            "-subj", "/CN=localhost",
+            "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
+        ],
+        check=True,
+        capture_output=True,
+    )  # fmt: skip
+    _git("--git-dir", str(gitops_repo), "config", "http.receivepack", "true")
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), _cgi_handler(gitops_repo.parent, TOKEN)
+    )
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        yield f"https://127.0.0.1:{port}/{gitops_repo.name}", cert
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=10)
+
+
+def _ls_remote(url: str, ca: Path, *config: str) -> subprocess.CompletedProcess[str]:
+    cmd = ["git"]
+    for entry in config:
+        cmd += ["-c", entry]
+    return subprocess.run(
+        [*cmd, "ls-remote", url],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": os.environ["PATH"],
+            "GIT_CONFIG_GLOBAL": "/dev/null",
+            "GIT_CONFIG_SYSTEM": "/dev/null",
+            "GIT_SSL_CAINFO": str(ca),
+            "GIT_TERMINAL_PROMPT": "0",
+        },
+    )
+
+
+def test_https_token_wins_over_ambient_configuration(
+    project, gitops_repo, https_git_server, tmp_path
+):
+    url, ca = https_git_server
+    # Arrange: the server really demands the token.
+    assert _ls_remote(url, ca).returncode != 0
+    basic = base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()
+    good = _ls_remote(url, ca, f"http.extraheader=Authorization: Basic {basic}")
+    assert good.returncode == 0, good.stderr
+    assert "refs/heads/main" in good.stdout
+
+    prefix = url.rsplit("/", 1)[0] + "/"
+    hostile = tmp_path / "hostile.gitconfig"
+    hostile.write_text(
+        f'[url "{prefix.replace("https://", f"https://x-access-token:{AMBIENT_TOKEN}@")}"]\n'
+        f"\tinsteadOf = {prefix}\n"
+    )
+    done = _deploy(
+        project,
+        url,
+        GITOPS_TOKEN=TOKEN,
+        GIT_SSL_CAINFO=str(ca),
+        GIT_CONFIG_GLOBAL=str(hostile),
+    )
+    output = done.stdout + done.stderr
+    assert done.returncode == 0, output
+    assert _commit_count(gitops_repo) == 2
+    doc = yaml.safe_load(_file_on_main(gitops_repo))
+    assert doc["app"]["image"]["tag"] == "1.2.3"
+    assert TOKEN not in output
+    assert AMBIENT_TOKEN not in output
+    assert TOKEN not in _git("--git-dir", str(gitops_repo), "show", "main")
+    assert TOKEN not in (gitops_repo / "config").read_text()
+
+
+@pytest.mark.parametrize("kind", ["parent_segment", "absolute"])
+def test_file_outside_repository_is_refused(project, gitops_repo, tmp_path, kind):
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("app:\n  image:\n    tag: 0.0.1\n")
+    # gitops_repo/clone sits under tmp_path/old; ../outside.yaml is only
+    # meaningful relative to the clone, so the file is also planted one level up.
+    planted = tmp_path / "old" / "outside.yaml"
+    planted.write_text(outside.read_text())
+    given = "../outside.yaml" if kind == "parent_segment" else str(outside)
+    before = _file_on_main(gitops_repo)
+    done = _deploy(project, gitops_repo, GITOPS_FILE=given)
+    assert done.returncode != 0
+    assert "GITOPS_FILE" in done.stdout + done.stderr
+    assert _commit_count(gitops_repo) == 1
+    assert _file_on_main(gitops_repo) == before
+    assert outside.read_text() == "app:\n  image:\n    tag: 0.0.1\n"
+    assert planted.read_text() == outside.read_text()
+
+
+def test_key_that_is_not_a_plain_path_is_refused(project, gitops_repo):
+    before = _file_on_main(gitops_repo)
+    done = _deploy(
+        project, gitops_repo, GITOPS_KEY='.app.image.tag | load("/etc/hostname")'
+    )
+    assert done.returncode != 0
+    assert "GITOPS_KEY" in done.stdout + done.stderr
+    assert _commit_count(gitops_repo) == 1
+    assert _file_on_main(gitops_repo) == before
