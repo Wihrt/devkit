@@ -64,20 +64,20 @@ def test_GAB006_message_non_conventionnel_refuse(tmp_path):
     project = render(tmp_path, **NO_STACK)
     setup = run(project, "mise", "run", "setup")
     assert setup.returncode == 0, setup.stdout + setup.stderr
-    before = run(project, "git", "rev-parse", "HEAD").stdout
-    run(
-        project,
-        "git",
-        "-c",
-        "user.name=devkit",
-        "-c",
-        "user.email=devkit@example.com",
-        "commit",
-        "--allow-empty",
-        "-m",
-        "mise à jour",
-    )
-    assert run(project, "git", "rev-parse", "HEAD").stdout == before
+    run(project, "git", "switch", "-c", "travail", check=True)
+    identity = ["git", "-c", "user.name=devkit", "-c", "user.email=devkit@example.com"]
+
+    def head() -> str:
+        return run(project, "git", "rev-parse", "HEAD", check=True).stdout
+
+    before = head()
+    ok = run(project, *identity, "commit", "--allow-empty", "-m", "chore: mise à jour")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    after_ok = head()
+    assert after_ok != before
+
+    run(project, *identity, "commit", "--allow-empty", "-m", "mise à jour")
+    assert head() == after_ok
 
 
 def test_scaffold_non_ne_genere_pas_de_code(tmp_path):
