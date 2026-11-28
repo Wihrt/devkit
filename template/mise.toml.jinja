@@ -8,6 +8,7 @@
 {%- set bricks = ['base'] %}
 {%- if stack != 'none' %}{% set bricks = bricks + [stack, 'image'] %}{% endif %}
 {%- if chart %}{% set bricks = bricks + ['helm'] %}{% endif %}
+{%- if gitops %}{% set bricks = bricks + ['gitops'] %}{% endif %}
 {%- set has_code = stack != 'none' or chart %}
 {%- set go_service = scaffold and stack == 'go' %}
 {%- set py_service = scaffold and stack == 'python' %}
@@ -51,7 +52,7 @@ depends = ["lint:*"]
 description = "Every fmt:* task"
 depends = ["fmt:*"]
 {%- endif %}
-{%- if stack != 'none' or chart %}
+{%- if stack != 'none' or chart or gitops %}
 
 [env]
 {%- endif %}
@@ -72,6 +73,14 @@ HELM_REGISTRY = "{% raw %}{% if get_env(name='HELM_REGISTRY', default='') %}{{ g
 {%- else %}
 HELM_REGISTRY = "{% raw %}{{ get_env(name='HELM_REGISTRY', default='{% endraw %}{{ chart_registry }}{% raw %}') }}{% endraw %}"
 {%- endif %}
+{%- endif %}
+{%- if gitops %}
+# The environment wins over these answers (the CI sets GITOPS_TOKEN and VERSION).
+GITOPS_REPO = "{% raw %}{{ get_env(name='GITOPS_REPO', default='{% endraw %}{{ gitops_repo }}{% raw %}') }}{% endraw %}"
+GITOPS_FILE = "{% raw %}{{ get_env(name='GITOPS_FILE', default='{% endraw %}{{ gitops_file }}{% raw %}') }}{% endraw %}"
+GITOPS_KEY = "{% raw %}{{ get_env(name='GITOPS_KEY', default='{% endraw %}{{ gitops_key }}{% raw %}') }}{% endraw %}"
+GITOPS_BRANCH = "{% raw %}{{ get_env(name='GITOPS_BRANCH', default='{% endraw %}{{ gitops_branch }}{% raw %}') }}{% endraw %}"
+GITOPS_PROJECT = "{{ project_name }}"
 {%- endif %}
 {%- if has_code %}
 

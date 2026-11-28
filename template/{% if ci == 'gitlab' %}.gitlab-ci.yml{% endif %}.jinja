@@ -6,7 +6,7 @@
 # mise clones its git:: includes with this job's CI_JOB_TOKEN (or DEVKIT_GIT_TOKEN):
 # a private devkit mirror must authorize this project under Settings > CI/CD >
 # Job token permissions.
-stages: [test{% if stack != 'none' or chart %}, publish{% endif %}]
+stages: [test{% if stack != 'none' or chart %}, publish{% endif %}{% if gitops %}, deploy{% endif %}]
 
 workflow:
   rules:
@@ -31,4 +31,8 @@ include:
 {%- if chart and chart_registry != 'oci://$CI_REGISTRY_IMAGE/charts' %}
       chart_registry: {{ chart_registry }}
 {%- endif %}
+{%- endif %}
+{%- if gitops %}
+  # A tag X.Y.Z writes the version into the GitOps repository (see the README).
+  - component: {{ gitlab_component_path }}/gitops@{{ devkit_ref }}
 {%- endif %}

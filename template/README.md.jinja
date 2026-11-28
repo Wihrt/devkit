@@ -52,4 +52,20 @@ The login is the project's own (`CI_REGISTRY_USER`, `CI_REGISTRY_PASSWORD`). For
 CI/CD variables `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` and the registry above.
 {%- endif %}
 {% endif %}
+{%- if gitops %}
+## GitOps
+
+On a tag `X.Y.Z`, after the publication, CI runs `mise run deploy:gitops`: it writes the tag at `{{ gitops_key }}` in
+`{{ gitops_file }}` of `{{ gitops_repo }}`, commits it (`chore(deploy): {{ project_name }} X.Y.Z`) and
+**pushes straight to the `{{ gitops_branch }}` branch**, with no merge request. The same version again makes no commit;
+a key missing from the file fails the job; a push refused because the branch moved fails the job too, re-run it.
+
+{% if ci == 'github' -%}
+Create the secret `GITOPS_TOKEN`: a token allowed to push to that repository (fine-grained, `Contents: write`).
+{%- else -%}
+Create the masked CI/CD variable `GITOPS_TOKEN`: a token allowed to push to that repository (`write_repository`).
+{%- endif %}
+It is the only thing to set by hand. `GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY` and `GITOPS_BRANCH` are in `mise.toml`.
+
+{% endif %}
 Update the tooling with `copier update`.

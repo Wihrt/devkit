@@ -74,16 +74,22 @@ gitops:
 gitops_repo:
   type: str
   help: GitOps repository (https URL)
+  validator: >-
+    {% if not (gitops_repo | trim) %}the GitOps repository is required{% elif gitops_repo | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% endif %}
   when: "{{ gitops }}"
 
 gitops_file:
   type: str
   help: File to update in the GitOps repository
+  validator: >-
+    {% if not (gitops_file | trim) %}the file to update is required{% elif gitops_file | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% endif %}
   when: "{{ gitops }}"
 
 gitops_key:
   type: str
-  help: yq path of the value to update in that file
+  help: yq path of the value to update in that file (starts with a dot, e.g. .image.tag)
+  validator: >-
+    {% if not (gitops_key | trim) %}the yq path is required{% elif gitops_key | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% elif not gitops_key.startswith('.') %}the yq path must start with a dot{% endif %}
   when: "{{ gitops }}"
 
 gitops_branch:

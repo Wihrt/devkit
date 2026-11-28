@@ -24,7 +24,7 @@ The rule that holds it together: **a CI job never contains logic, it runs
 versions, and switching between GitLab and GitHub changes nothing but the
 orchestration.
 
-Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`. CI has two entry points: `mise run check` and, once it passed, `publish` (image and chart).
+Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`, `gitops` (with `gitops=yes`). CI has three entry points: `mise run check`, once it passed `publish` (image and chart), and on a tag `gitops`.
 
 ## Start a project
 
@@ -48,7 +48,7 @@ be installed on your machine. Copier asks for:
 | `github_owner` | GitHub owner (only with `ci=github`) | `wihrt` |
 | `image_registry` | image repository, no tag (only when `stack` is not `none`) | GitHub: `ghcr.io/<owner>/<project>`; GitLab: `$CI_REGISTRY_IMAGE` |
 | `chart_registry` | `oci://…` (only with `chart`) | GitHub: `oci://ghcr.io/<owner>/charts`; GitLab: `oci://$CI_REGISTRY_IMAGE/charts` |
-| `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release | `gitops` no, branch `main` |
+| `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release; repo, file and key (a yq path starting with `.`, no quote, backslash or brace) are required with `gitops` | `gitops` no, branch `main` |
 | `scaffold` | generate a minimal working skeleton | yes |
 
 `python_package`, `go_module`, `gitlab_component_path` and
@@ -82,6 +82,7 @@ running `prek install` (or run `mise run setup`).
 | go | `lint:go` (golangci-lint, `go mod tidy -diff`, govulncheck), `fmt:go`, `test:go` (gotestsum, `.tdd/junit.xml`), `mutation:go` (gremlins) | go, golangci-lint, gotestsum, govulncheck, gremlins |
 | image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`) | hadolint |
 | helm | `setup:helm` (helm-unittest plugin at a pinned version, in `.helm/`), `deps:helm`, `lint:helm`, `lint:k8s` (helm template → kubeconform), `test:helm` (helm-unittest, `.tdd/helm.xml`), `docs:helm`, `build:helm` (`VERSION` becomes chart version and appVersion), `publish:helm` | helm, kubeconform, helm-docs, helm-mutation-test |
+| gitops | `deploy:gitops` (`GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `GITOPS_BRANCH`, `GITOPS_TOKEN`, `VERSION`) | yq |
 
 Differences between local and CI are explicit variables set by the CI
 wrappers, never a test on `$CI` inside a task: `UV_LOCKED=1` (stale `uv.lock`
@@ -128,6 +129,7 @@ include:
   - component: gitlab.com/wihrt/devkit/check@X.Y.Z   # mise run check + cog check on merge requests
   - component: gitlab.com/wihrt/devkit/publish@X.Y.Z   # after check: image (branch, tag) and chart (tag)
     inputs: { publish_image: true, chart: true }       # stages: [test, publish]
+  - component: gitlab.com/wihrt/devkit/gitops@X.Y.Z   # after publish, on a tag: mise run deploy:gitops (stage: deploy)
   - component: gitlab.com/wihrt/devkit/mise@X.Y.Z   # any task, as one job
     inputs: { job_prefix: e2e, task: "test:e2e", stage: test }
 ```
@@ -152,6 +154,10 @@ jobs:
     uses: Wihrt/devkit/.github/workflows/publish.yml@X.Y.Z   # image on the default branch and tags, chart on tags
     permissions: { contents: read, packages: write }
     with: { image: true, chart: true }
+  gitops:
+    needs: publish
+    uses: Wihrt/devkit/.github/workflows/gitops.yml@X.Y.Z   # on a tag: mise run deploy:gitops
+    secrets: { gitops-token: "${{ secrets.GITOPS_TOKEN }}" }
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -182,6 +188,22 @@ chart is packaged as it is. Inputs: `image`/`chart` (GitLab: `publish_image`/`ch
 (empty: the project's `mise.toml` defaults). Credentials default to the forge's own (GitHub `github.actor`
 and `github.token`, `packages: write`; GitLab `CI_REGISTRY_USER` and `CI_REGISTRY_PASSWORD`); for another registry set the
 `REGISTRY_USERNAME` and `REGISTRY_PASSWORD` secrets (GitLab: masked variables).
+
+**GitOps**
+
+`deploy:gitops` (brick `gitops`, yq) writes `VERSION` at `GITOPS_KEY` (a yq path such as `.app.image.tag`) in
+`GITOPS_FILE` of `GITOPS_REPO` and pushes the commit `chore(deploy): <project> <VERSION>` **straight to
+`GITOPS_BRANCH`** (no merge request). The `gitops` workflow/component runs it on a tag `X.Y.Z`, after `publish`.
+Comments and the other keys of the file are kept. It stops with an error naming the key when the key is not in the
+file (yq would create it silently); a value already equal makes no commit and exits 0; a rejected push (the branch
+moved) fails the task, run it again.
+
+| Variable | Meaning |
+|---|---|
+| `GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `VERSION` | required; the generated `mise.toml` sets the first three from the Copier answers, the environment overrides them |
+| `GITOPS_BRANCH` | branch cloned and pushed to, default `main` |
+| `GITOPS_TOKEN` | optional; with an https `GITOPS_REPO` git authenticates with it through a credential helper given by `GIT_CONFIG_*` environment variables: the token is in no URL, no clone config, no command line, no output. GitHub: required secret `gitops-token` of the reusable workflow (the generated CI passes `secrets.GITOPS_TOKEN`); GitLab: masked CI/CD variable `GITOPS_TOKEN` |
+| `GITOPS_PROJECT` | name in the commit message, default the directory name (the generated `mise.toml` sets the project name) |
 
 **Renovate**
 

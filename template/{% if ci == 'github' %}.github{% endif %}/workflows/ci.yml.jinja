@@ -45,3 +45,12 @@ jobs:
       registry-username: {% raw %}${{ secrets.REGISTRY_USERNAME }}{% endraw %}
       registry-password: {% raw %}${{ secrets.REGISTRY_PASSWORD }}{% endraw %}
 {%- endif %}
+{%- if gitops %}
+  # A tag X.Y.Z writes the version into the GitOps repository (see the README).
+  gitops:
+    needs: {{ '[check, publish]' if (stack != 'none' or chart) else 'check' }}
+    uses: {{ devkit_github }}/.github/workflows/gitops.yml@{{ devkit_ref }}
+    secrets:
+      git-token: {% raw %}${{ secrets.DEVKIT_GIT_TOKEN }}{% endraw %}
+      gitops-token: {% raw %}${{ secrets.GITOPS_TOKEN }}{% endraw %}
+{%- endif %}

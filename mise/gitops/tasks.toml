@@ -1,0 +1,66 @@
+#:schema https://mise.jdx.dev/schema/mise-task.json
+# devkit · gitops tasks.
+#
+# Variables (explicit, never $CI):
+#   GITOPS_REPO     repository to update (https URL, or any path git can clone)   required
+#   GITOPS_FILE     file to update, relative to that repository                    required
+#   GITOPS_KEY      yq path of the value to write, e.g. .image.tag                 required
+#   GITOPS_BRANCH   branch cloned and pushed to, default main (mise.toml)
+#   GITOPS_TOKEN    optional; with an https GITOPS_REPO, the token git authenticates with
+#   GITOPS_PROJECT  name used in the commit message, default: the directory name
+#   VERSION         the value written                                              required
+#
+# Authentication: git reads a credential helper from GIT_CONFIG_COUNT/KEY/VALUE, i.e. from its
+# own environment. The helper is a shell snippet that echoes "$GITOPS_TOKEN" by name, so the token
+# is in no URL, in no .git/config, in no command line (ps) and never printed. A
+# `http.extraheader` would need the token base64-encoded into a second variable and sits in the
+# config of the process the same way; the helper is simpler. It is scoped to the host of GITOPS_REPO.
+
+["deploy:gitops"]
+description = "Write VERSION at GITOPS_KEY in GITOPS_FILE of GITOPS_REPO and push the commit to GITOPS_BRANCH"
+shell = "bash -c"
+run = '''
+set -euo pipefail
+: "${GITOPS_REPO:?GITOPS_REPO is required: the GitOps repository to update}"
+: "${GITOPS_FILE:?GITOPS_FILE is required: the file to update in the GitOps repository}"
+: "${GITOPS_KEY:?GITOPS_KEY is required: the yq path of the value to update, e.g. .image.tag}"
+: "${GITOPS_BRANCH:?GITOPS_BRANCH is required: the branch of the GitOps repository}"
+: "${VERSION:?VERSION is required: the value to write}"
+export GIT_TERMINAL_PROMPT=0
+project="${GITOPS_PROJECT:-$(basename "$PWD")}"
+
+if [ -n "${GITOPS_TOKEN:-}" ]; then
+  case "$GITOPS_REPO" in
+    https://*)
+      host="${GITOPS_REPO#https://}"
+      host="https://${host%%/*}"
+      export GIT_CONFIG_COUNT=1
+      export GIT_CONFIG_KEY_0="credential.$host.helper"
+      export GIT_CONFIG_VALUE_0='!f() { echo username=x-access-token; echo "password=$GITOPS_TOKEN"; }; f'
+      ;;
+  esac
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+git clone --quiet --single-branch --branch "$GITOPS_BRANCH" -- "$GITOPS_REPO" "$work/repo"
+cd "$work/repo"
+
+# Existence is a question of path, not of value: an explicit null counts as present.
+if ! yq -e "(($GITOPS_KEY) | path | tojson) as \$p | [.. | path | tojson | select(. == \$p)] | length > 0" "$GITOPS_FILE" >/dev/null 2>&1; then
+  echo "deploy:gitops: key $GITOPS_KEY not found in $GITOPS_FILE of $GITOPS_BRANCH, nothing written" >&2
+  exit 1
+fi
+
+if [ "$(yq "$GITOPS_KEY" "$GITOPS_FILE")" = "$VERSION" ]; then
+  echo "deploy:gitops: $GITOPS_KEY is already $VERSION in $GITOPS_FILE, nothing changed"
+  exit 0
+fi
+
+VERSION="$VERSION" yq -i "$GITOPS_KEY = strenv(VERSION)" "$GITOPS_FILE"
+git add -- "$GITOPS_FILE"
+git -c user.name="devkit-gitops" -c user.email="devkit-gitops@users.noreply.invalid" \
+  commit --quiet -m "chore(deploy): $project $VERSION"
+git push --quiet origin "HEAD:refs/heads/$GITOPS_BRANCH"
+echo "deploy:gitops: $GITOPS_KEY set to $VERSION in $GITOPS_FILE on $GITOPS_BRANCH"
+'''

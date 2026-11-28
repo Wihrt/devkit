@@ -1,0 +1,9 @@
+#:schema https://mise.jdx.dev/schema/mise.json
+# devkit · gitops
+
+[tools]
+yq = "4.54.3"
+
+[env]
+# Override in the project's mise.toml, or from the environment.
+GITOPS_BRANCH = "main"
