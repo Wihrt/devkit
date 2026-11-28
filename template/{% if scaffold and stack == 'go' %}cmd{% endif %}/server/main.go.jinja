@@ -1,0 +1,52 @@
+// Command server is the composition root: it reads the configuration, assembles the
+// adapters and the use cases, serves, and stops on SIGTERM.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	nethttp "net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	adapter "{{ go_module }}/internal/adapters/http"
+	"{{ go_module }}/internal/app"
+	"{{ go_module }}/internal/domain"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(logger); err != nil {
+		logger.Error("stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(logger *slog.Logger) error {
+	greeting, err := domain.NewGreeting(os.Getenv("GREETING"))
+	if err != nil {
+		return fmt.Errorf("GREETING: %w", err)
+	}
+	server := &nethttp.Server{
+		Addr:              ":" + os.Getenv("PORT"),
+		Handler:           adapter.NewHandler(app.NewGreeter(greeting), logger),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	failed := make(chan error, 1)
+	go func() { failed <- server.ListenAndServe() }()
+	select {
+	case err := <-failed:
+		return fmt.Errorf("listen on %s: %w", server.Addr, err)
+	case <-ctx.Done():
+	}
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return server.Shutdown(shutdown)
+}

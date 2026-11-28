@@ -1,0 +1,11 @@
+.git
+.github
+.env
+*.pem
+*.key
+.tdd
+bin
+dist
+test
+tests
+**/*_test.go

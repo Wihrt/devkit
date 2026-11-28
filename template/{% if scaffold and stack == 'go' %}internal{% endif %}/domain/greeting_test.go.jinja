@@ -1,0 +1,32 @@
+package domain_test
+
+import (
+	"errors"
+	"testing"
+
+	"{{ go_module }}/internal/domain"
+)
+
+func TestNewGreeting(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		want    domain.Greeting
+		wantErr error
+	}{
+		{name: "text", text: "Hello, World!", want: "Hello, World!"},
+		{name: "empty", text: "", wantErr: domain.ErrEmptyGreeting},
+		{name: "blank", text: "  \t", wantErr: domain.ErrEmptyGreeting},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := domain.NewGreeting(tt.text)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("greeting = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

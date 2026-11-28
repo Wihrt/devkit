@@ -24,7 +24,7 @@ The rule that holds it together: **a CI job never contains logic, it runs
 versions, and switching between GitLab and GitHub changes nothing but the
 orchestration.
 
-Bricks available today: `base` (always), `python`, `go`, `helm`. CI has one entry point: `mise run check`.
+Bricks available today: `base` (always), `python`, `go`, `image` (with a stack), `helm`. CI has one entry point: `mise run check`.
 
 ## Start a project
 
@@ -68,7 +68,7 @@ reference (mise includes, components, workflows) to the new tag.
 | `.gitlab-ci.yml` | one `include: component:` calling `check` |
 | `.github/workflows/ci.yml` | one call to the reusable `check` workflow |
 | `renovate.json` | `extends` the devkit presets |
-| skeleton (optional) | `pyproject.toml` + `src/` + `tests/`, `go.mod` + `main.go`, `charts/<name>/` |
+| skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: `pyproject.toml` + `src/` + `tests/`; `charts/<name>/` |
 
 Git hooks install themselves: the base brick declares a mise `enter` hook
 running `prek install` (or run `mise run setup`).
@@ -79,7 +79,8 @@ running `prek install` (or run `mise run setup`).
 |---|---|---|
 | base | `setup`, `lint:secrets`, `lint:typos`, `lint:editorconfig`, `lint:renovate`, `lint:actions`, `hook:commit-msg` | prek, gitleaks, cocogitto, typos, editorconfig-checker, node, jq, actionlint, zizmor |
 | python | `install:python`, `lint:python`, `fmt:python`, `test:python`, `build:python` | uv, ruff (uv brings Python) |
-| go | `lint:go`, `fmt:go`, `test:go`, `build:go` | go, golangci-lint |
+| go | `lint:go` (golangci-lint, `go mod tidy -diff`, govulncheck), `fmt:go`, `test:go` (gotestsum, `.tdd/junit.xml`), `mutation:go` (gremlins) | go, golangci-lint, gotestsum, govulncheck, gremlins |
+| image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`) | hadolint |
 | helm | `deps:helm`, `lint:helm`, `test:helm` (helm template → kubeconform), `docs:helm`, `build:helm`, `publish:helm` | helm, kubeconform, helm-docs |
 
 Differences between local and CI are explicit variables set by the CI

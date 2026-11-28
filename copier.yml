@@ -93,7 +93,7 @@ gitops_branch:
 
 scaffold:
   type: bool
-  help: Generate a minimal working skeleton (go.mod/main.go or pyproject/src/tests, a chart)? Say no on an existing project.
+  help: Generate a minimal working skeleton (Go service, pyproject/src/tests, a chart)? Say no on an existing project.
   default: true
 
 python_package:
@@ -111,7 +111,7 @@ python_version:
 go_module:
   type: str
   help: Go module path
-  default: "github.com/Wihrt/{{ project_name }}"
+  default: "{{ 'github.com/' ~ github_owner ~ '/' ~ project_name if ci == 'github' else 'github.com/Wihrt/' ~ project_name }}"
   when: "{{ scaffold and stack == 'go' }}"
 
 gitlab_component_path:

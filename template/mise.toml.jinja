@@ -6,9 +6,10 @@
 # add a [tools] entry to pin another version, an [env] entry to change a
 # default, a [tasks."lint:py"] to replace a shared task.
 {%- set bricks = ['base'] %}
-{%- if stack != 'none' %}{% set bricks = bricks + [stack] %}{% endif %}
+{%- if stack != 'none' %}{% set bricks = bricks + [stack, 'image'] %}{% endif %}
 {%- if chart %}{% set bricks = bricks + ['helm'] %}{% endif %}
 {%- set has_code = stack != 'none' or chart %}
+{%- set go_service = scaffold and stack == 'go' %}
 {%- macro source(brick, file) -%}
 {%- if devkit_local_path -%}
 {{ devkit_local_path }}/mise/{{ brick }}/{{ file }}
@@ -47,11 +48,29 @@ depends = ["lint:*"]
 description = "Every fmt:* task"
 depends = ["fmt:*"]
 {%- endif %}
+{%- if stack != 'none' %}
+
+[env]
+{%- if image_registry == '$CI_REGISTRY_IMAGE' %}
+IMAGE_REPOSITORY = "{% raw %}{{ get_env(name='IMAGE_REPOSITORY', default=get_env(name='CI_REGISTRY_IMAGE', default='')) }}{% endraw %}"
+{%- else %}
+IMAGE_REPOSITORY = "{% raw %}{{ get_env(name='IMAGE_REPOSITORY', default='{% endraw %}{{ image_registry }}{% raw %}') }}{% endraw %}"
+{%- endif %}
+{%- endif %}
 {%- if has_code %}
 
 [tasks.test]
 description = "Every test:* task"
 depends = ["test:*"]
+{%- if go_service %}
+# Runs after every test:* task: the coverage the boundary tests made the product write,
+# in the format `harness gate coverage` reads.
+run = '''
+set -eu
+mkdir -p .tdd/cover
+go tool covdata textfmt -i=.tdd/cover-raw/service -o .tdd/cover/go.txt
+'''
+{%- endif %}
 
 [tasks.mutation]
 description = "Every mutation:* task"
@@ -61,3 +80,22 @@ depends = ["mutation:*"]
 [tasks.check]
 description = "{{ 'lint, test and mutation' if has_code else 'lint' }} (CI entrypoint)"
 depends = [{{ '"lint", "test", "mutation"' if has_code else '"lint"' }}]
+
+{%- if go_service %}
+
+# The test helper starts and stops the product (compose.yaml and compose.cover.yaml); this task
+# only prepares the directory the product writes its coverage to, then runs the suite.
+[tasks."test:container"]
+description = "Boundary tests: the image started by Compose, report .tdd/container.xml"
+run = '''
+set -eu
+rm -rf .tdd/cover-raw
+mkdir -p .tdd/cover-raw/service
+chmod 0777 .tdd/cover-raw/service
+gotestsum --junitfile .tdd/container.xml -- -tags container -count=1 ./test/...
+'''
+
+[tasks.dev]
+description = "Run the service with Docker Compose, rebuilt when the code changes"
+run = "docker compose up --build --watch"
+{%- endif %}
