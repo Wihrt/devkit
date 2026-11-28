@@ -23,10 +23,13 @@ run = "npx --yes --package renovate@${RENOVATE_VERSION} -- renovate-config-valid
 
 ["lint:actions"]
 description = "Lint GitHub Actions workflows (no-op without .github/workflows)"
+# zizmor runs its online audits when GITHUB_TOKEN (or GH_TOKEN) is set, and offline
+# with a warning when it is not. If the token is set but api.github.com is unreachable,
+# zizmor fails: set ZIZMOR_OFFLINE=true to force offline mode explicitly.
 run = '''
 [ -d .github/workflows ] || { echo 'no .github/workflows, skipping'; exit 0; }
 actionlint
-zizmor --offline .github/workflows
+zizmor .github/workflows
 '''
 
 # hook:* tasks are called only by hooks, never by lint/check (they need their argument).

@@ -15,17 +15,19 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.11.10
       - name: Check
         env:
-          MUTATION_BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
+          # lets zizmor run its online audits (lint:actions) and mise fetch tools without rate limits
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: mise run check
       - name: Conventional commits
         if: github.event_name == 'pull_request'
