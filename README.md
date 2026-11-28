@@ -51,7 +51,7 @@ be installed on your machine. Copier asks for:
 | `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release | `gitops` no, branch `main` |
 | `scaffold` | generate a minimal working skeleton | yes |
 
-`python_package`, `python_version`, `go_module`, `gitlab_component_path` and
+`python_package`, `python_version` (3.14 or 3.13: the Dockerfile base is pinned for each), `go_module`, `gitlab_component_path` and
 `devkit_repo` are asked when relevant. On an existing project, answer "no" to
 the skeleton: only the tooling files are written.
 
@@ -68,7 +68,7 @@ reference (mise includes, components, workflows) to the new tag.
 | `.gitlab-ci.yml` | one `include: component:` calling `check` |
 | `.github/workflows/ci.yml` | one call to the reusable `check` workflow |
 | `renovate.json` | `extends` the devkit presets |
-| skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: `pyproject.toml` + `src/` + `tests/`; `charts/<name>/` |
+| skeleton (optional) | Go: a hexagonal Hello World service (`cmd/server`, `internal/`, `tests/architecture`, `test/`, `Dockerfile`, `compose.yaml`); Python: the same service with FastAPI (`src/<package>/`, `tests/unit`, `tests/architecture`, `tests/container`, `pyproject.toml`, `uv.lock`, `Dockerfile`, `compose.yaml`); `charts/<name>/` |
 
 Git hooks install themselves: the base brick declares a mise `enter` hook
 running `prek install` (or run `mise run setup`).
@@ -78,7 +78,7 @@ running `prek install` (or run `mise run setup`).
 | Brick | Tasks | Tools (pinned) |
 |---|---|---|
 | base | `setup`, `lint:secrets`, `lint:typos`, `lint:editorconfig`, `lint:renovate`, `lint:actions`, `hook:commit-msg` | prek, gitleaks, cocogitto, typos, editorconfig-checker, node, jq, actionlint, zizmor |
-| python | `install:python`, `lint:python`, `fmt:python`, `test:python`, `build:python` | uv, ruff (uv brings Python) |
+| python | `install:py`, `lint:py` (ruff, ty), `fmt:py`, `test:py` (`.tdd/junit.xml`) | uv, ruff, ty (uv brings Python) |
 | go | `lint:go` (golangci-lint, `go mod tidy -diff`, govulncheck), `fmt:go`, `test:go` (gotestsum, `.tdd/junit.xml`), `mutation:go` (gremlins) | go, golangci-lint, gotestsum, govulncheck, gremlins |
 | image | `lint:docker`, `lint:compose`, `build:image` (`IMAGE_REPOSITORY`, `VERSION`) | hadolint |
 | helm | `deps:helm`, `lint:helm`, `test:helm` (helm template → kubeconform), `docs:helm`, `build:helm`, `publish:helm` | helm, kubeconform, helm-docs |
@@ -99,7 +99,7 @@ ruff = "0.16.0"            # another version than devkit's
 [env]
 CHARTS_DIR = "deploy/charts"
 
-[tasks."test:python"]      # replace a shared task
+[tasks."test:py"]          # replace a shared task
 run = "uv run pytest -n auto"
 ```
 
@@ -256,4 +256,4 @@ includes actually behave, checked against mise 2026.10.
 ## Roadmap
 
 kustomize brick, container image build (`BUILDER`, `IMAGE_CACHE_REF`), Java,
-PHP, Python type checking.
+PHP.

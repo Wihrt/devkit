@@ -1,0 +1,8 @@
+extend = "../../../ruff.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"fastapi".msg = "domain must not import frameworks"
+"uvicorn".msg = "domain must not import frameworks"
+"{{ python_package }}.adapters".msg = "domain must not import adapters"
+"{{ python_package }}.app".msg = "domain must not import use cases"
+"{{ python_package }}.entrypoints".msg = "domain must not import entrypoints"

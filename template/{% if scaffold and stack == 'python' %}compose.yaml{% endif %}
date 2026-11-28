@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      PORT: "${PORT:-8080}"
+      GREETING: "${GREETING:-Hello, World!}"
+    ports:
+      - "${APP_PORT:-8080}:${PORT:-8080}"
+    develop:
+      watch:
+        - action: rebuild
+          path: ./src
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock

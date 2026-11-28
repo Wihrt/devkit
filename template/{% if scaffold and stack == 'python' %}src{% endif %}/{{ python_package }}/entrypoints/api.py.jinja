@@ -1,0 +1,29 @@
+"""The HTTP entrypoint: routes GET /hello to the greeter, logs one line per request."""
+
+import json
+import logging
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import PlainTextResponse
+
+from {{ python_package }}.app.greeter import Greeter
+
+
+def create_app(greeter: Greeter, logger: logging.Logger) -> FastAPI:
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def log_request(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        line = {"method": request.method, "path": request.url.path, "status": response.status_code}
+        logger.info(json.dumps(line))
+        return response
+
+    @app.get("/hello", response_class=PlainTextResponse)
+    def hello() -> str:
+        return greeter.greet().text
+
+    return app

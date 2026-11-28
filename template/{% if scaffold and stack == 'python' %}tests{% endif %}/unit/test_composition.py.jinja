@@ -1,0 +1,32 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from {{ python_package }}.composition import compose
+
+
+def test_compose_serves_the_greeting_and_returns_the_port() -> None:
+    app, port = compose({"GREETING": "hi", "PORT": "9090"})
+    assert port == 9090
+    assert TestClient(app).get("/hello").text == "hi"
+
+
+def test_compose_logs_on_standard_output(capsys: pytest.CaptureFixture[str]) -> None:
+    app, _ = compose({"GREETING": "hi", "PORT": "9090"})
+    TestClient(app).get("/hello")
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [
+        {"method": "GET", "path": "/hello", "status": 200}
+    ]
+
+
+@pytest.mark.parametrize("environ", [{"PORT": "8080"}, {"GREETING": " ", "PORT": "8080"}])
+def test_a_missing_greeting_stops_and_names_it(environ: dict[str, str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        compose(environ)
+    assert str(stopped.value) == "GREETING: greeting is empty"
+
+
+def test_an_invalid_port_stops() -> None:
+    with pytest.raises(ValueError, match="not-a-port"):
+        compose({"GREETING": "hi", "PORT": "not-a-port"})

@@ -1,0 +1,11 @@
+.git
+.github
+.env
+*.pem
+*.key
+.tdd
+.venv
+__pycache__
+coverage
+dist
+tests

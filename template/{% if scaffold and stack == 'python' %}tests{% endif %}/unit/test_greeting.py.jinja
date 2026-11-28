@@ -1,0 +1,21 @@
+from dataclasses import FrozenInstanceError
+
+import pytest
+
+from {{ python_package }}.domain.greeting import EmptyGreeting, Greeting
+
+
+def test_a_greeting_keeps_its_text() -> None:
+    assert Greeting("Hello, World!").text == "Hello, World!"
+
+
+def test_a_greeting_cannot_change() -> None:
+    greeting = Greeting("Hello, World!")
+    with pytest.raises(FrozenInstanceError):
+        greeting.text = "Goodbye"
+
+
+@pytest.mark.parametrize("text", ["", " ", "  \t\n"])
+def test_a_blank_greeting_is_refused(text: str) -> None:
+    with pytest.raises(EmptyGreeting, match="greeting is empty"):
+        Greeting(text)

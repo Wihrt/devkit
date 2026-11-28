@@ -10,6 +10,8 @@
 {%- if chart %}{% set bricks = bricks + ['helm'] %}{% endif %}
 {%- set has_code = stack != 'none' or chart %}
 {%- set go_service = scaffold and stack == 'go' %}
+{%- set py_service = scaffold and stack == 'python' %}
+{%- set has_mutation = has_code and not (stack == 'python' and not scaffold) %}
 {%- macro source(brick, file) -%}
 {%- if devkit_local_path -%}
 {{ devkit_local_path }}/mise/{{ brick }}/{{ file }}
@@ -51,6 +53,10 @@ depends = ["fmt:*"]
 {%- if stack != 'none' %}
 
 [env]
+{%- if stack == 'python' %}
+# uv installs and uses its own interpreter (.python-version), never one it finds on the machine.
+UV_PYTHON_PREFERENCE = "managed"
+{%- endif %}
 {%- if image_registry == '$CI_REGISTRY_IMAGE' %}
 IMAGE_REPOSITORY = "{% raw %}{{ get_env(name='IMAGE_REPOSITORY', default=get_env(name='CI_REGISTRY_IMAGE', default='')) }}{% endraw %}"
 {%- else %}
@@ -70,7 +76,17 @@ set -eu
 mkdir -p .tdd/cover
 go tool covdata textfmt -i=.tdd/cover-raw/service -o .tdd/cover/go.txt
 '''
+{%- elif py_service %}
+# Runs after every test:* task: the coverage the boundary tests made the product write,
+# in the format `harness gate coverage` reads.
+run = '''
+set -eu
+COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage combine .tdd/cover/raw
+COVERAGE_FILE="$PWD/.tdd/cover/.coverage" uv run coverage lcov -o .tdd/cover/py.lcov
+'''
 {%- endif %}
+{%- endif %}
+{%- if has_mutation %}
 
 [tasks.mutation]
 description = "Every mutation:* task"
@@ -78,8 +94,8 @@ depends = ["mutation:*"]
 {%- endif %}
 
 [tasks.check]
-description = "{{ 'lint, test and mutation' if has_code else 'lint' }} (CI entrypoint)"
-depends = [{{ '"lint", "test", "mutation"' if has_code else '"lint"' }}]
+description = "{{ 'lint, test and mutation' if has_mutation else 'lint and test' if has_code else 'lint' }} (CI entrypoint)"
+depends = [{{ '"lint", "test", "mutation"' if has_mutation else '"lint", "test"' if has_code else '"lint"' }}]
 
 {%- if go_service %}
 
@@ -93,6 +109,42 @@ rm -rf .tdd/cover-raw
 mkdir -p .tdd/cover-raw/service
 chmod 0777 .tdd/cover-raw/service
 gotestsum --junitfile .tdd/container.xml -- -tags container -count=1 ./test/...
+'''
+
+[tasks.dev]
+description = "Run the service with Docker Compose, rebuilt when the code changes"
+run = "docker compose up --build --watch"
+{%- elif py_service %}
+
+# The test fixture starts and stops the product (compose.yaml and compose.cover.yaml); this task
+# only prepares the directory the product writes its coverage to, then runs the suite.
+[tasks."test:container"]
+description = "Boundary tests: the image started by Compose, report .tdd/container.xml"
+depends = ["install:py"]
+run = '''
+set -eu
+rm -rf .tdd/cover
+mkdir -p .tdd/cover/raw
+chmod 0777 .tdd/cover/raw
+uv run pytest -q tests/container --junitxml=.tdd/container.xml
+'''
+
+# Mutates the Python files changed since MUTATION_BASE, or all of them with MUTATION_FULL=1 or
+# without a base (a fresh project has no origin). The verdict is the jq on the report, never the
+# exit code of pytest.
+[tasks."mutation:py"]
+description = "Mutate the changed Python files, the unit tests being the judge"
+run = '''
+set -eu
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.relative GIT_CONFIG_VALUE_0=true
+if [ "${MUTATION_FULL:-}" != 1 ] && git rev-parse --verify --quiet "$MUTATION_BASE" >/dev/null; then
+  targets=$(git diff --name-only --diff-filter=AMR "$MUTATION_BASE" -- 'src/{{ python_package }}/*.py' | paste -sd, -)
+else
+  targets=$(git ls-files --cached --others --exclude-standard 'src/{{ python_package }}/*.py' | paste -sd, -)
+fi
+test -n "$targets" || exit 0
+uv run pytest -q tests/unit --gremlins --gremlin-cache --gremlin-targets="$targets" --gremlin-report=json
+jq -e '.summary.survived == 0 and .summary.error == 0' coverage/gremlins/gremlins.json
 '''
 
 [tasks.dev]

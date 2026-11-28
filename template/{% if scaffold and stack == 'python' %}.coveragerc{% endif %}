@@ -1,0 +1,7 @@
+# Read by the product in the instrumented image (compose.cover.yaml), nowhere else.
+[run]
+branch = True
+parallel = True
+relative_files = True
+sigterm = True
+source = src

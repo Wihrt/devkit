@@ -1,0 +1,27 @@
+{%- set python_digest = {'3.14': 'f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604', '3.13': '168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7'}[python_version] -%}
+# syntax=docker/dockerfile:1
+
+# COVERAGE is empty for the published image and `mise run dev`; only the boundary tests pass it,
+# through compose.cover.yaml, to measure the product.
+FROM python:{{ python_version }}-slim@sha256:{{ python_digest }} AS build
+# The uv of mise/python/mise.toml: keep the two versions equal.
+RUN --mount=type=cache,target=/root/.cache/pip pip install uv==0.13.10
+ARG COVERAGE=""
+ENV UV_PYTHON_PREFERENCE=only-system UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+WORKDIR /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=uv.lock \
+    uv sync --frozen --no-dev --no-install-project && \
+    if [ -n "$COVERAGE" ]; then uv sync --frozen --no-dev --group cov --no-install-project; fi
+
+# No uv, no build tool. The process writes nothing: the root filesystem is read-only.
+FROM python:{{ python_version }}-slim@sha256:{{ python_digest }}
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+COPY src ./src
+COPY .coveragerc ./.coveragerc
+ENV PATH=/app/.venv/bin:$PATH PYTHONPATH=/app/src PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PORT=8080
+USER 10001:10001
+EXPOSE 8080
+CMD ["python", "-c", "from {{ python_package }}.serve import main; main()"]

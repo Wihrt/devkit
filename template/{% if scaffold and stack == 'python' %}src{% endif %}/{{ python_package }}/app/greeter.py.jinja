@@ -1,0 +1,13 @@
+"""The use cases. They know the domain, never a technology."""
+
+from {{ python_package }}.domain.greeting import Greeting
+
+
+class Greeter:
+    """The use case "greet"."""
+
+    def __init__(self, greeting: Greeting) -> None:
+        self._greeting = greeting
+
+    def greet(self) -> Greeting:
+        return self._greeting

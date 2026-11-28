@@ -1,0 +1,7 @@
+from {{ python_package }}.app.greeter import Greeter
+from {{ python_package }}.domain.greeting import Greeting
+
+
+def test_greet_returns_the_greeting() -> None:
+    greeting = Greeting("Hello, World!")
+    assert Greeter(greeting).greet() is greeting
