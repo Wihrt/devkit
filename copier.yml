@@ -87,9 +87,9 @@ gitops_file:
 
 gitops_key:
   type: str
-  help: yq path of the value to update in that file (starts with a dot, e.g. .image.tag)
+  help: yq path of the value to update in that file (plain path, e.g. .image.tag or .items[0].tag)
   validator: >-
-    {% if not (gitops_key | trim) %}the yq path is required{% elif gitops_key | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% elif not gitops_key.startswith('.') %}the yq path must start with a dot{% endif %}
+    {% if not (gitops_key | trim) %}the yq path is required{% elif gitops_key | regex_search('[\'"\\\\{}]') %}no quote, backslash or brace{% elif not (gitops_key | regex_search('^(\\.[A-Za-z0-9_-]+(\\[[0-9]+\\])*)+$')) %}the yq path must be plain: .name segments, optional [n] indexes{% endif %}
   when: "{{ gitops }}"
 
 gitops_branch:

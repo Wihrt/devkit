@@ -48,7 +48,7 @@ be installed on your machine. Copier asks for:
 | `github_owner` | GitHub owner (only with `ci=github`) | `wihrt` |
 | `image_registry` | image repository, no tag (only when `stack` is not `none`) | GitHub: `ghcr.io/<owner>/<project>`; GitLab: `$CI_REGISTRY_IMAGE` |
 | `chart_registry` | `oci://…` (only with `chart`) | GitHub: `oci://ghcr.io/<owner>/charts`; GitLab: `oci://$CI_REGISTRY_IMAGE/charts` |
-| `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release; repo, file and key (a yq path starting with `.`, no quote, backslash or brace) are required with `gitops` | `gitops` no, branch `main` |
+| `gitops`, `gitops_repo`, `gitops_file`, `gitops_key`, `gitops_branch` | GitOps repository to update after a release; repo, file and key (a plain yq path: `.name` segments with optional `[n]` indexes, names of letters, digits, `_`, `-`) are required with `gitops` | `gitops` no, branch `main` |
 | `scaffold` | generate a minimal working skeleton | yes |
 
 `python_package`, `go_module`, `gitlab_component_path` and
@@ -193,7 +193,7 @@ The reusable workflow publishes for any tag it is called with: the caller's tag 
 
 **GitOps**
 
-`deploy:gitops` (brick `gitops`, yq) writes `VERSION` at `GITOPS_KEY` (a yq path such as `.app.image.tag`) in
+`deploy:gitops` (brick `gitops`, yq) writes `VERSION` at `GITOPS_KEY` (a plain yq path such as `.app.image.tag`; anything else is refused) in
 `GITOPS_FILE` of `GITOPS_REPO` and pushes the commit `chore(deploy): <project> <VERSION>` **straight to
 `GITOPS_BRANCH`** (no merge request). The `gitops` workflow/component runs it on a tag `X.Y.Z`, after `publish`.
 Comments and the other keys of the file are kept. It stops with an error naming the key when the key is not in the
@@ -203,8 +203,9 @@ moved) fails the task, run it again.
 | Variable | Meaning |
 |---|---|
 | `GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `VERSION` | required; the generated `mise.toml` sets the first three from the Copier answers, the environment overrides them |
+| `GITOPS_FILE` | also refused when absolute, with `..`, a symlink or not a regular file of the clone |
 | `GITOPS_BRANCH` | branch cloned and pushed to, default `main` |
-| `GITOPS_TOKEN` | optional; with an https `GITOPS_REPO` git authenticates with it through a credential helper given by `GIT_CONFIG_*` environment variables: the token is in no URL, no clone config, no command line, no output. GitHub: required secret `gitops-token` of the reusable workflow (the generated CI passes `secrets.GITOPS_TOKEN`); GitLab: masked CI/CD variable `GITOPS_TOKEN` |
+| `GITOPS_TOKEN` | optional; with an https `GITOPS_REPO` git authenticates with it through a credential helper given by `GIT_CONFIG_*` environment variables (the task's git calls ignore the ambient git configuration, so a global `insteadOf` cannot override it; a private CA goes through `GIT_SSL_CAINFO`; a non-https repo ignores the token with a warning): the token is in no URL, no clone config, no command line, no output. GitHub: required secret `gitops-token` of the reusable workflow (the generated CI passes `secrets.GITOPS_TOKEN`); GitLab: masked CI/CD variable `GITOPS_TOKEN` |
 | `GITOPS_PROJECT` | name in the commit message, default the directory name (the generated `mise.toml` sets the project name) |
 
 **Renovate**

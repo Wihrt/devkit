@@ -29,6 +29,20 @@ set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 project="${GITOPS_PROJECT:-$(basename "$PWD")}"
 
+# Both are expressions or paths handed to yq and to the file system: accept plain ones only.
+case "$GITOPS_FILE" in
+  /* | .. | ../* | */.. | */../*)
+    echo "deploy:gitops: GITOPS_FILE must be a path inside the repository, not absolute and without .. (got $GITOPS_FILE)" >&2
+    exit 1 ;;
+esac
+if ! printf '%s\n' "$GITOPS_KEY" | grep -Eq '^(\.[A-Za-z0-9_-]+(\[[0-9]+\])*)+$'; then
+  echo "deploy:gitops: GITOPS_KEY must be a plain path such as .app.image.tag or .items[0].tag (got $GITOPS_KEY)" >&2
+  exit 1
+fi
+
+# The task's own git calls ignore the ambient configuration (an insteadOf with another
+# token in a URL would win over the helper below). TLS trust still comes from GIT_SSL_CAINFO.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 if [ -n "${GITOPS_TOKEN:-}" ]; then
   case "$GITOPS_REPO" in
     https://*)
@@ -38,6 +52,7 @@ if [ -n "${GITOPS_TOKEN:-}" ]; then
       export GIT_CONFIG_KEY_0="credential.$host.helper"
       export GIT_CONFIG_VALUE_0='!f() { echo username=x-access-token; echo "password=$GITOPS_TOKEN"; }; f'
       ;;
+    *) echo "deploy:gitops: warning: GITOPS_REPO is not an https URL, GITOPS_TOKEN is not used" >&2 ;;
   esac
 fi
 
@@ -46,8 +61,21 @@ trap 'rm -rf "$work"' EXIT
 git clone --quiet --single-branch --branch "$GITOPS_BRANCH" -- "$GITOPS_REPO" "$work/repo"
 cd "$work/repo"
 
+# A symlink in the clone would make yq write elsewhere.
+root="$(realpath .)"
+if [ -L "$GITOPS_FILE" ] || [ ! -f "$GITOPS_FILE" ]; then
+  echo "deploy:gitops: GITOPS_FILE $GITOPS_FILE is not a regular file of $GITOPS_BRANCH" >&2
+  exit 1
+fi
+case "$(realpath "$GITOPS_FILE")" in
+  "$root"/*) ;;
+  *) echo "deploy:gitops: GITOPS_FILE $GITOPS_FILE resolves outside the repository" >&2; exit 1 ;;
+esac
+
 # Existence is a question of path, not of value: an explicit null counts as present.
-if ! yq -e "(($GITOPS_KEY) | path | tojson) as \$p | [.. | path | tojson | select(. == \$p)] | length > 0" "$GITOPS_FILE" >/dev/null 2>&1; then
+# A yq error (invalid YAML) stops the task with yq's own message.
+found="$(yq "(($GITOPS_KEY) | path | tojson) as \$p | [.. | path | tojson | select(. == \$p)] | length > 0" "$GITOPS_FILE")"
+if [ "$found" != true ]; then
   echo "deploy:gitops: key $GITOPS_KEY not found in $GITOPS_FILE of $GITOPS_BRANCH, nothing written" >&2
   exit 1
 fi
