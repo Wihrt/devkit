@@ -29,13 +29,20 @@ set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 project="${GITOPS_PROJECT:-$(basename "$PWD")}"
 
-# Both are expressions or paths handed to yq and to the file system: accept plain ones only.
+# No control character (newline included) in anything that reaches yq, git or the commit message.
+for name in GITOPS_REPO GITOPS_FILE GITOPS_KEY GITOPS_BRANCH VERSION; do
+  case "${!name}" in
+    *[[:cntrl:]]*) echo "deploy:gitops: $name must not contain a newline or any control character" >&2; exit 1 ;;
+  esac
+done
+# GITOPS_FILE and GITOPS_KEY are a path and an expression handed to the file system and to yq: accept plain ones only.
 case "$GITOPS_FILE" in
   /* | .. | ../* | */.. | */../*)
     echo "deploy:gitops: GITOPS_FILE must be a path inside the repository, not absolute and without .. (got $GITOPS_FILE)" >&2
     exit 1 ;;
 esac
-if ! printf '%s\n' "$GITOPS_KEY" | grep -Eq '^(\.[A-Za-z0-9_-]+(\[[0-9]+\])*)+$'; then
+key_pattern='^(\.[A-Za-z0-9_-]+(\[[0-9]+\])*)+$'
+if ! [[ "$GITOPS_KEY" =~ $key_pattern ]]; then
   echo "deploy:gitops: GITOPS_KEY must be a plain path such as .app.image.tag or .items[0].tag (got $GITOPS_KEY)" >&2
   exit 1
 fi

@@ -202,10 +202,9 @@ moved) fails the task, run it again.
 
 | Variable | Meaning |
 |---|---|
-| `GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `VERSION` | required; the generated `mise.toml` sets the first three from the Copier answers, the environment overrides them |
-| `GITOPS_FILE` | also refused when absolute, with `..`, a symlink or not a regular file of the clone |
+| `GITOPS_REPO`, `GITOPS_FILE`, `GITOPS_KEY`, `VERSION` | required; none may contain a newline or control character; `GITOPS_FILE` is also refused when absolute, with `..`, a symlink or not a regular file of the clone; the generated `mise.toml` sets the first three from the Copier answers, the environment overrides them |
 | `GITOPS_BRANCH` | branch cloned and pushed to, default `main` |
-| `GITOPS_TOKEN` | optional; with an https `GITOPS_REPO` git authenticates with it through a credential helper given by `GIT_CONFIG_*` environment variables (the task's git calls ignore the ambient git configuration, so a global `insteadOf` cannot override it; a private CA goes through `GIT_SSL_CAINFO`; a non-https repo ignores the token with a warning): the token is in no URL, no clone config, no command line, no output. GitHub: required secret `gitops-token` of the reusable workflow (the generated CI passes `secrets.GITOPS_TOKEN`); GitLab: masked CI/CD variable `GITOPS_TOKEN` |
+| `GITOPS_TOKEN` | optional; with an https `GITOPS_REPO` git authenticates with it through a credential helper given by `GIT_CONFIG_*` environment variables (the task's git calls ignore the ambient git configuration, so a global `insteadOf` cannot override it; a proxy or a private CA on the runner must come from environment variables (`HTTPS_PROXY`, `GIT_SSL_CAINFO`); a non-https repo ignores the token with a warning): the token is in no URL, no clone config, no command line, no output. GitHub: required secret `gitops-token` of the reusable workflow (the generated CI passes `secrets.GITOPS_TOKEN`); GitLab: masked CI/CD variable `GITOPS_TOKEN` |
 | `GITOPS_PROJECT` | name in the commit message, default the directory name (the generated `mise.toml` sets the project name) |
 
 **Renovate**
