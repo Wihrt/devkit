@@ -19,7 +19,7 @@ zizmor = "1.32.0"
 
 [env]
 # renovate: datasource=npm depName=renovate
-RENOVATE_VERSION = "44.175.3"
+RENOVATE_VERSION = "45.12.1"
 MUTATION_BASE = "{{ get_env(name='MUTATION_BASE', default='origin/main') }}"  # CI sets it to the target branch of the merge request
 MUTATION_FULL = "{{ get_env(name='MUTATION_FULL', default='') }}"  # 1: mutate the whole code (on-demand CI), not the diff
 
