@@ -26,7 +26,7 @@ spec:
         (see the check component).
     image:
       # renovate: datasource=docker depName=jdxcode/mise
-      default: jdxcode/mise:2026.11.10-debian
+      default: jdxcode/mise:2026.12.2
       description: Image providing mise, git and curl. Tools themselves come from mise.toml.
     stage:
       default: deploy
