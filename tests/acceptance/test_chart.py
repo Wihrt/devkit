@@ -1,4 +1,4 @@
-"""Acceptance: chart (GAB-002 chart profiles, GAB-005 chart mutation)."""
+"""Acceptance: chart ([GAB-002] chart profiles, [GAB-005] chart mutation)."""
 
 import json
 from pathlib import Path

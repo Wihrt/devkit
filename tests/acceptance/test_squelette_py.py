@@ -1,4 +1,4 @@
-"""Acceptance: Python skeleton (GAB-001 to GAB-005, profile stack=python)."""
+"""Acceptance: Python skeleton ([GAB-001], [GAB-002], [GAB-003], [GAB-004], [GAB-005], profile stack=python)."""
 
 import json
 import re
