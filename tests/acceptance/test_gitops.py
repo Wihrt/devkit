@@ -1,4 +1,4 @@
-"""Acceptance: GitOps deployment (GIT-001 to GIT-003) against a local bare git repository."""
+"""Acceptance: GitOps deployment ([GIT-001], [GIT-002], [GIT-003]) against a local bare git repository."""
 
 import base64
 import gzip

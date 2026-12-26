@@ -1,11 +1,11 @@
-"""Acceptance: Python skeleton (GAB-001 to GAB-005, profile stack=python)."""
+"""Acceptance: Python skeleton ([GAB-001], [GAB-002], [GAB-003], [GAB-004], [GAB-005], profile stack=python)."""
 
 import json
 import re
 from pathlib import Path
 
 import pytest
-from conftest import commit_all, harness, junit_cases, render, run
+from conftest import commit_all, junit_cases, qg, render, run
 
 PY = {"stack": "python", "chart": False, "ci": "github", "scaffold": True}
 ARC = ["ARC001", "ARC002", "ARC003"]
@@ -25,7 +25,7 @@ def _killed(project: Path) -> int:
 
 
 def test_GAB001_harnais_reconnait_la_pile_python(project):
-    out = harness("local", "stack", "--repo", str(project))
+    out = qg("local", "stack", "--repo", str(project))
     assert out.returncode == 0, out.stdout + out.stderr
     assert ". stack=stack-py-app image=yes" in out.stdout.splitlines()
 
@@ -72,7 +72,7 @@ def test_GAB004_violation_d_architecture_fait_echouer_check(tmp_path):
 def test_GAB005_couverture_et_mutation_jugent_le_squelette(project):
     test = run(project, "mise", "run", "test")
     assert test.returncode == 0, test.stdout + test.stderr
-    gate = harness(
+    gate = qg(
         "gate", "coverage", "--task", "test", "--repo", str(project),
         "--coverage", ".tdd/cover/py.lcov",
     )  # fmt: skip

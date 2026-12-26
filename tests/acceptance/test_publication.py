@@ -1,4 +1,4 @@
-"""Acceptance: publication (PUB-001 image, PUB-002 chart) against a local OCI registry."""
+"""Acceptance: publication ([PUB-001] image, [PUB-002] chart) against a local OCI registry."""
 
 import json
 import socket

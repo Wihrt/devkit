@@ -1,4 +1,4 @@
-"""Acceptance: tooling generated in a project (GAB-002, GAB-006)."""
+"""Acceptance: tooling generated in a project ([GAB-002], [GAB-006])."""
 
 import os
 import subprocess

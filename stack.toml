@@ -1,0 +1,8 @@
+# devkit ships a Copier template, mise bricks and Renovate presets: no
+# application code. The go.mod, Dockerfile and Chart.yaml it holds are Jinja
+# files under template/, and pyproject.toml only installs pytest.
+# The acceptance tests of the template are the task test:template (CHECK_TASKS).
+[project]
+tools   = []
+layout  = "single"
+exposes = []

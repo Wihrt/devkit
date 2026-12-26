@@ -301,12 +301,13 @@ self-managed GitLab gets its own mirror the same way.
 
 ```sh
 mise install
-mise run check   # lint + test:template (acceptance tests of the Copier template)
+mise run check        # the hooks, and the acceptance tests when the diff touches the template
+mise run check full   # lint + test:template (acceptance tests of the Copier template)
 ```
 
-`mise run check` is also what CI runs, plus `cog check` on pull requests.
+`mise run check full` is also what CI runs, plus `cog check` on pull requests.
 
-Further notes: [docs/mise-includes.md](docs/mise-includes.md) records how mise
+Further notes: [docs/README.md](docs/README.md) describes the repository, [MISE.md](MISE.md) lists its tasks, and [docs/mise-includes.md](docs/mise-includes.md) records how mise
 includes actually behave (first checked against mise 2026.10; devkit pins 2026.11.10 and its acceptance tests exercise the includes).
 
 ## Roadmap

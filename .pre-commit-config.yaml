@@ -55,6 +55,18 @@ repos:
         language: system
         pass_filenames: false
         files: ^(\.github/|\.gitlab/)?renovate\.json5?$
+      - id: lint-shell
+        name: lint:shell
+        entry: mise run lint:shell
+        language: system
+        pass_filenames: false
+        files: ^mise-tasks/
+      - id: lint-mise-docs
+        name: lint:mise-docs
+        entry: mise run lint:mise-docs
+        language: system
+        pass_filenames: false
+        files: ^mise\.toml$|^MISE\.md$|^mise-tasks/|^mise/base/
       - id: hook-commit-msg
         name: hook:commit-msg
         entry: mise run hook:commit-msg
