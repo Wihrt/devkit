@@ -2,6 +2,10 @@
 #MISE description="Acceptance tests: render the Copier template and check the result"
 #MISE sources=["template/**/*", "copier.yml", "mise/**/*", "templates/**/*", "renovate/**/*", ".github/workflows/**/*", "action.yml", "tests/**/*", "pyproject.toml", "uv.lock", "mise.toml", "mise-tasks/test/template"]
 set -euo pipefail
+# The pre-push hook runs with GIT_DIR set (in a worktree): the tests create repositories
+# with git, and would write to this one instead (core.bare, index).
+# shellcheck disable=SC2046 # a list of variable names, to be split
+unset $(git rev-parse --local-env-vars)
 mkdir -p .tdd
 status=0
 uv run pytest tests/acceptance --junitxml=.tdd/junit.xml "$@" || status=$?
