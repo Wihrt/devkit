@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Lint and format-check the mise task files (fix the format with `shfmt -i 2 -w`)"
+set -euo pipefail
+git ls-files -z 'mise-tasks/*' | xargs -0 --no-run-if-empty shellcheck -x --source-path=.
+git ls-files -z 'mise-tasks/*' | xargs -0 --no-run-if-empty shfmt -i 2 -d

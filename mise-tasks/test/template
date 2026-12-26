@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Acceptance tests: render the Copier template and check the result"
+#MISE sources=["template/**/*", "copier.yml", "mise/**/*", "templates/**/*", "renovate/**/*", ".github/workflows/**/*", "action.yml", "tests/**/*", "pyproject.toml", "uv.lock", "mise.toml", "mise-tasks/test/template"]
+set -euo pipefail
+mkdir -p .tdd
+status=0
+uv run pytest tests/acceptance --junitxml=.tdd/junit.xml "$@" || status=$?
+# `mise run check` names the failed tests from this copy.
+if [ -n "${CHECK_REPORT_DIR:-}" ] && [ -f .tdd/junit.xml ]; then
+  cp .tdd/junit.xml "$CHECK_REPORT_DIR/test-template.xml"
+fi
+exit "$status"

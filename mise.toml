@@ -2,30 +2,41 @@
 # devkit eats its own cooking: the base brick, included from the working tree
 # instead of a git:: tag, plus what the template tests need.
 include = ["mise/base/mise.toml"]
+min_version = "2026.11.10"  # `mise run --affected`, used by `mise run check`
+
+[tool_alias]
+qg = "github:Wihrt/mise"
 
 [tools]
 copier = "9.19.1"
-go = "1.27.4"  # builds the harness
+go = "1.27.4"
+shellcheck = "0.11.0"
+shfmt = "3.14.1"
 uv = "0.13.10"
-# The harness of Wihrt/mise, pinned to a commit (public repository).
-"go:github.com/Wihrt/mise/harness/cmd/harness" = "a2798c38ecce5f4fea8261425b09e166ea434601"
+
+# qg: the validations of the Wihrt/mise harness, from its published release
+# (public repository). Called by `mise run check` and by the acceptance tests.
+[tools.qg]
+version = "0.23.0"
+[tools.qg.platforms]
+linux-x64 = { asset_pattern = "qg_*_linux_amd64.tar.gz" }
+linux-arm64 = { asset_pattern = "qg_*_linux_arm64.tar.gz" }
+macos-x64 = { asset_pattern = "qg_*_darwin_amd64.tar.gz" }
+macos-arm64 = { asset_pattern = "qg_*_darwin_arm64.tar.gz" }
+
+[env]
+CHECK_BASE = "{{ get_env(name='CHECK_BASE', default='origin/main') }}"  # CI sets it to the target branch of the pull request
+# DevKit has no production code to mutate: no mutation suite.
+CHECK_TASKS = "test:template"
 
 [task_config]
-includes = ["mise/base/tasks.toml"]
+# The last entry wins on a name clash: devkit's own tasks come after the brick's.
+includes = ["mise/base/tasks.toml", "mise-tasks"]
 
 [tasks.lint]
 description = "Every lint:* task"
 depends = ["lint:*"]
 
-# DevKit has no production code to mutate: `check` has no `mutation`.
-[tasks.check]
-description = "lint and test (CI entrypoint)"
-depends = ["lint", "test"]
-
 [tasks.test]
 description = "Run every test:* task"
 depends = ["test:*"]
-
-[tasks."test:template"]
-description = "Acceptance tests: render the Copier template and check the result"
-run = "mkdir -p .tdd && uv run pytest tests/acceptance --junitxml=.tdd/junit.xml"

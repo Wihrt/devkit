@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import harness, junit_cases, render, run
+from conftest import junit_cases, qg, render, run
 
 GO = {"stack": "go", "chart": False, "ci": "github"}
 ARC = ["ARC001", "ARC002", "ARC003"]
@@ -25,7 +25,7 @@ def _killed(project: Path) -> int:
 
 
 def test_GAB001_harnais_reconnait_la_pile_go(project):
-    out = harness("local", "stack", "--repo", str(project))
+    out = qg("local", "stack", "--repo", str(project))
     assert out.returncode == 0, out.stdout + out.stderr
     assert ". stack=stack-go-app image=yes" in out.stdout.splitlines()
 
@@ -89,7 +89,7 @@ def test_GAB004_violation_d_architecture_fait_echouer_check(tmp_path):
 def test_GAB005_couverture_et_mutation_jugent_le_squelette(project):
     test = run(project, "mise", "run", "test")
     assert test.returncode == 0, test.stdout + test.stderr
-    gate = harness(
+    gate = qg(
         "gate", "coverage", "--task", "test", "--repo", str(project),
         "--coverage", ".tdd/cover/go.txt",
     )  # fmt: skip

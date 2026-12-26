@@ -11,7 +11,7 @@ Exposed as plain functions, imported by the tests:
   command inside the project with captured text output.
 - ``commit_all(project, message)``: stages everything and commits, retrying once
   when a hook rewrote files.
-- ``harness(*args) -> CompletedProcess``: runs the DevKit ``harness`` binary
+- ``qg(*args) -> CompletedProcess``: runs the DevKit ``qg`` binary
   (a mise tool of this repository) from the repository root.
 - ``junit_cases(report, case_id) -> list[tuple[str, bool]]``: the testcases of a
   JUnit file whose name carries a criterion ID, with their verdict.
@@ -117,9 +117,9 @@ def commit_all(project: Path, message: str) -> None:
         run(project, *commit, check=True)
 
 
-def harness(*args: str) -> subprocess.CompletedProcess[str]:
-    """Run ``mise exec -- harness <args>`` from the DevKit root, output captured."""
-    return run(ROOT, "mise", "exec", "--", "harness", *args)
+def qg(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run ``mise exec -- qg <args>`` from the DevKit root, output captured."""
+    return run(ROOT, "mise", "exec", "--", "qg", *args)
 
 
 def junit_cases(report: Path, case_id: str) -> list[tuple[str, bool]]:
